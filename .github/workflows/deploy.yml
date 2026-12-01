@@ -12,35 +12,15 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      packages: read
     steps:
-      - name: Fetch Secrets from Infisical
-        uses: Infisical/secrets-action@v1.0.8
-        with:
-          client-id: ${{ secrets.INFISICAL_CLIENT_ID }}
-          client-secret: ${{ secrets.INFISICAL_CLIENT_SECRET }}
-          project-slug: 'kcfallum-hr-eg'
-          env-slug: 'prod'
-          secret-path: '/'
-          recursive: true
-
-      - name: Prepare repository checkout token
-        id: checkout-token
-        shell: bash
-        run: |
-          if [ -z "${GITHUB_TOKEN:-}" ]; then
-            echo "Infisical did not provide GITHUB_TOKEN." >&2
-            exit 1
-          fi
-          echo "::add-mask::$GITHUB_TOKEN"
-          printf 'token=%s\n' "$GITHUB_TOKEN" >> "$GITHUB_OUTPUT"
-
       - name: Checkout root workspace
         uses: actions/checkout@v4
         with:
           repository: kc-fallum/root # Wir checken das Root-Repo aus, damit alle Services als Submodule geladen werden
           submodules: recursive
           fetch-depth: 0
-          token: ${{ steps.checkout-token.outputs.token }}
+          token: ${{ secrets.DOCS_CHECKOUT_TOKEN }}
 
       - name: Checkout Minecraft Plugins Workspace
         uses: actions/checkout@v4
@@ -48,7 +28,7 @@ jobs:
           repository: kc-fallum/plugins
           path: game/plugins
           submodules: recursive
-          token: ${{ steps.checkout-token.outputs.token }} # Wird benötigt, falls die Plugins privat sind
+          token: ${{ secrets.DOCS_CHECKOUT_TOKEN }} # Wird benötigt, falls die Plugins privat sind
 
       - name: Checkout docs repository explicitly
         uses: actions/checkout@v4
@@ -72,6 +52,8 @@ jobs:
 
       - name: Build JavaDocs
         working-directory: ./game/plugins/bridge
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           chmod +x gradlew
           sed -i 's/\r$//' gradlew
