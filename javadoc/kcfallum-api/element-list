@@ -1,3 +1,4 @@
-de.kcfallum.api.client
-de.kcfallum.api.model
-de.kcfallum.api.rabbitmq
+de.kcfallum.library.client
+de.kcfallum.library.event
+de.kcfallum.library.model
+de.kcfallum.library.rabbitmq

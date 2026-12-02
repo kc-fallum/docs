@@ -1,1 +1,1 @@
-packageSearchIndex = [{"l":"All Packages","u":"allpackages-index.html"},{"l":"de.kcfallum.lobby"},{"l":"de.kcfallum.lobby.command"},{"l":"de.kcfallum.lobby.npc"}];updateSearchResults();
+packageSearchIndex = [{"l":"All Packages","u":"allpackages-index.html"},{"l":"de.kcfallum.lobby"},{"l":"de.kcfallum.lobby.command"},{"l":"de.kcfallum.lobby.config"},{"l":"de.kcfallum.lobby.event"},{"l":"de.kcfallum.lobby.listener"},{"l":"de.kcfallum.lobby.model"},{"l":"de.kcfallum.lobby.npc"},{"l":"de.kcfallum.lobby.queue"}];updateSearchResults();

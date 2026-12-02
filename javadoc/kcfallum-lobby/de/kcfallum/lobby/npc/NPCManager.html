@@ -102,7 +102,8 @@ loadScripts(document, 'script');</script>
 <div class="summary-table two-column-summary">
 <div class="table-header col-first">Constructor</div>
 <div class="table-header col-last">Description</div>
-<div class="col-constructor-name even-row-color"><code><a href="#%3Cinit%3E(de.kcfallum.lobby.LobbyPlugin)" class="member-name-link">NPCManager</a><wbr>(<a href="../LobbyPlugin.html" title="class in de.kcfallum.lobby">LobbyPlugin</a>&nbsp;plugin)</code></div>
+<div class="col-constructor-name even-row-color"><code><a href="#%3Cinit%3E(de.kcfallum.lobby.LobbyPlugin,de.kcfallum.lobby.config.LobbyConfig)" class="member-name-link">NPCManager</a><wbr>(<a href="../LobbyPlugin.html" title="class in de.kcfallum.lobby">LobbyPlugin</a>&nbsp;plugin,
+ <a href="../config/LobbyConfig.html" title="class in de.kcfallum.lobby.config">LobbyConfig</a>&nbsp;lobbyConfig)</code></div>
 <div class="col-last even-row-color">&nbsp;</div>
 </div>
 </section>
@@ -118,8 +119,20 @@ loadScripts(document, 'script');</script>
 <div class="table-header col-first">Modifier and Type</div>
 <div class="table-header col-second">Method</div>
 <div class="table-header col-last">Description</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>@Nullable de.kcfallum.library.model.ServerData</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#getServerData(java.lang.String)" class="member-name-link">getServerData</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;serverName)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">&nbsp;</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>boolean</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#isServerOnline(java.lang.String)" class="member-name-link">isServerOnline</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;serverName)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">&nbsp;</div>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>void</code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#updateServerNPC(de.kcfallum.api.model.ServerData)" class="member-name-link">updateServerNPC</a><wbr>(de.kcfallum.api.model.ServerData&nbsp;data)</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#removeAllNPCs()" class="member-name-link">removeAllNPCs</a>()</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">&nbsp;</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>void</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#removeServerNPC(java.lang.String)" class="member-name-link">removeServerNPC</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;serverName)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">&nbsp;</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>void</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#updateServerNPC(de.kcfallum.library.model.ServerData)" class="member-name-link">updateServerNPC</a><wbr>(de.kcfallum.library.model.ServerData&nbsp;data)</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">&nbsp;</div>
 </div>
 </div>
@@ -139,9 +152,10 @@ loadScripts(document, 'script');</script>
 <h2>Constructor Details</h2>
 <ul class="member-list">
 <li>
-<section class="detail" id="&lt;init&gt;(de.kcfallum.lobby.LobbyPlugin)">
+<section class="detail" id="&lt;init&gt;(de.kcfallum.lobby.LobbyPlugin,de.kcfallum.lobby.config.LobbyConfig)">
 <h3>NPCManager</h3>
-<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="element-name">NPCManager</span><wbr><span class="parameters">(<a href="../LobbyPlugin.html" title="class in de.kcfallum.lobby">LobbyPlugin</a>&nbsp;plugin)</span></div>
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="element-name">NPCManager</span><wbr><span class="parameters">(<a href="../LobbyPlugin.html" title="class in de.kcfallum.lobby">LobbyPlugin</a>&nbsp;plugin,
+ <a href="../config/LobbyConfig.html" title="class in de.kcfallum.lobby.config">LobbyConfig</a>&nbsp;lobbyConfig)</span></div>
 </section>
 </li>
 </ul>
@@ -153,9 +167,34 @@ loadScripts(document, 'script');</script>
 <h2>Method Details</h2>
 <ul class="member-list">
 <li>
-<section class="detail" id="updateServerNPC(de.kcfallum.api.model.ServerData)">
+<section class="detail" id="removeAllNPCs()">
+<h3>removeAllNPCs</h3>
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type">void</span>&nbsp;<span class="element-name">removeAllNPCs</span>()</div>
+</section>
+</li>
+<li>
+<section class="detail" id="removeServerNPC(java.lang.String)">
+<h3>removeServerNPC</h3>
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type">void</span>&nbsp;<span class="element-name">removeServerNPC</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;serverName)</span></div>
+</section>
+</li>
+<li>
+<section class="detail" id="updateServerNPC(de.kcfallum.library.model.ServerData)">
 <h3>updateServerNPC</h3>
-<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type">void</span>&nbsp;<span class="element-name">updateServerNPC</span><wbr><span class="parameters">(de.kcfallum.api.model.ServerData&nbsp;data)</span></div>
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type">void</span>&nbsp;<span class="element-name">updateServerNPC</span><wbr><span class="parameters">(de.kcfallum.library.model.ServerData&nbsp;data)</span></div>
+</section>
+</li>
+<li>
+<section class="detail" id="getServerData(java.lang.String)">
+<h3>getServerData</h3>
+<div class="member-signature"><span class="annotations">@Nullable
+</span><span class="modifiers">public</span>&nbsp;<span class="return-type">@Nullable de.kcfallum.library.model.ServerData</span>&nbsp;<span class="element-name">getServerData</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;serverName)</span></div>
+</section>
+</li>
+<li>
+<section class="detail" id="isServerOnline(java.lang.String)">
+<h3>isServerOnline</h3>
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type">boolean</span>&nbsp;<span class="element-name">isServerOnline</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;serverName)</span></div>
 </section>
 </li>
 </ul>

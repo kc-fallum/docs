@@ -1,1 +1,1 @@
-packageSearchIndex = [{"l":"All Packages","u":"allpackages-index.html"},{"l":"de.kcfallum.api.client"},{"l":"de.kcfallum.api.model"},{"l":"de.kcfallum.api.rabbitmq"}];updateSearchResults();
+packageSearchIndex = [{"l":"All Packages","u":"allpackages-index.html"},{"l":"de.kcfallum.library.client"},{"l":"de.kcfallum.library.event"},{"l":"de.kcfallum.library.model"},{"l":"de.kcfallum.library.rabbitmq"}];updateSearchResults();

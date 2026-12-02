@@ -53,14 +53,29 @@ loadScripts(document, 'script');</script>
 <ul class="horizontal contents-list">
 <li><a href="de/kcfallum/lobby/package-tree.html">de.kcfallum.lobby</a>, </li>
 <li><a href="de/kcfallum/lobby/command/package-tree.html">de.kcfallum.lobby.command</a>, </li>
-<li><a href="de/kcfallum/lobby/npc/package-tree.html">de.kcfallum.lobby.npc</a></li>
+<li><a href="de/kcfallum/lobby/config/package-tree.html">de.kcfallum.lobby.config</a>, </li>
+<li><a href="de/kcfallum/lobby/event/package-tree.html">de.kcfallum.lobby.event</a>, </li>
+<li><a href="de/kcfallum/lobby/listener/package-tree.html">de.kcfallum.lobby.listener</a>, </li>
+<li><a href="de/kcfallum/lobby/model/package-tree.html">de.kcfallum.lobby.model</a>, </li>
+<li><a href="de/kcfallum/lobby/npc/package-tree.html">de.kcfallum.lobby.npc</a>, </li>
+<li><a href="de/kcfallum/lobby/queue/package-tree.html">de.kcfallum.lobby.queue</a></li>
 </ul>
 <section class="hierarchy">
 <h2 title="Class Hierarchy">Class Hierarchy</h2>
 <ul>
 <li class="circle">java.lang.<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Object.html" class="type-name-link external-link" title="class or interface in java.lang">Object</a>
 <ul>
+<li class="circle">org.bukkit.event.Event
+<ul>
+<li class="circle">de.kcfallum.lobby.event.<a href="de/kcfallum/lobby/event/GameServerEvent.html" class="type-name-link" title="class in de.kcfallum.lobby.event">GameServerEvent</a></li>
+</ul>
+</li>
+<li class="circle">de.kcfallum.lobby.event.<a href="de/kcfallum/lobby/event/EventIndex.html" class="type-name-link" title="class in de.kcfallum.lobby.event">EventIndex</a></li>
+<li class="circle">de.kcfallum.lobby.event.<a href="de/kcfallum/lobby/event/GameServerListener.html" class="type-name-link" title="class in de.kcfallum.lobby.event">GameServerListener</a> (implements org.bukkit.event.Listener)</li>
+<li class="circle">de.kcfallum.lobby.config.<a href="de/kcfallum/lobby/config/LobbyConfig.html" class="type-name-link" title="class in de.kcfallum.lobby.config">LobbyConfig</a></li>
 <li class="circle">de.kcfallum.lobby.npc.<a href="de/kcfallum/lobby/npc/NPCManager.html" class="type-name-link" title="class in de.kcfallum.lobby.npc">NPCManager</a></li>
+<li class="circle">de.kcfallum.lobby.event.<a href="de/kcfallum/lobby/event/PlayerFall.html" class="type-name-link" title="class in de.kcfallum.lobby.event">PlayerFall</a> (implements org.bukkit.event.Listener)</li>
+<li class="circle">de.kcfallum.lobby.event.<a href="de/kcfallum/lobby/event/PlayerJoinListener.html" class="type-name-link" title="class in de.kcfallum.lobby.event">PlayerJoinListener</a> (implements org.bukkit.event.Listener)</li>
 <li class="circle">org.bukkit.plugin.PluginBase (implements org.bukkit.plugin.Plugin)
 <ul>
 <li class="circle">org.bukkit.plugin.java.JavaPlugin
@@ -70,7 +85,24 @@ loadScripts(document, 'script');</script>
 </li>
 </ul>
 </li>
+<li class="circle">de.kcfallum.lobby.listener.<a href="de/kcfallum/lobby/listener/ProxyPluginMessageListener.html" class="type-name-link" title="class in de.kcfallum.lobby.listener">ProxyPluginMessageListener</a> (implements org.bukkit.plugin.messaging.PluginMessageListener)</li>
+<li class="circle">de.kcfallum.lobby.model.<a href="de/kcfallum/lobby/model/Server.html" class="type-name-link" title="class in de.kcfallum.lobby.model">Server</a></li>
+<li class="circle">de.kcfallum.lobby.queue.<a href="de/kcfallum/lobby/queue/ServerQueueManager.html" class="type-name-link" title="class in de.kcfallum.lobby.queue">ServerQueueManager</a></li>
 <li class="circle">de.kcfallum.lobby.command.<a href="de/kcfallum/lobby/command/StartCommand.html" class="type-name-link" title="class in de.kcfallum.lobby.command">StartCommand</a> (implements org.bukkit.command.CommandExecutor, org.bukkit.command.TabCompleter)</li>
+</ul>
+</li>
+</ul>
+</section>
+<section class="hierarchy">
+<h2 title="Enum Class Hierarchy">Enum Class Hierarchy</h2>
+<ul>
+<li class="circle">java.lang.<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Object.html" class="type-name-link external-link" title="class or interface in java.lang">Object</a>
+<ul>
+<li class="circle">java.lang.<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Enum.html" class="type-name-link external-link" title="class or interface in java.lang">Enum</a>&lt;E&gt; (implements java.lang.<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Comparable.html" title="class or interface in java.lang" class="external-link">Comparable</a>&lt;T&gt;, java.lang.constant.<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/constant/Constable.html" title="class or interface in java.lang.constant" class="external-link">Constable</a>, java.io.<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/io/Serializable.html" title="class or interface in java.io" class="external-link">Serializable</a>)
+<ul>
+<li class="circle">de.kcfallum.lobby.event.<a href="de/kcfallum/lobby/event/GameServerEvent.Action.html" class="type-name-link" title="enum class in de.kcfallum.lobby.event">GameServerEvent.Action</a></li>
+</ul>
+</li>
 </ul>
 </li>
 </ul>

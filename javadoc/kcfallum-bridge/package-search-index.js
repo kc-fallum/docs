@@ -1,1 +1,1 @@
-packageSearchIndex = [{"l":"All Packages","u":"allpackages-index.html"},{"l":"de.kcfallum.bridge"}];updateSearchResults();
+packageSearchIndex = [{"l":"All Packages","u":"allpackages-index.html"},{"l":"de.kcfallum.proxy"},{"l":"de.kcfallum.proxy.listener"},{"l":"de.kcfallum.proxy.service"}];updateSearchResults();

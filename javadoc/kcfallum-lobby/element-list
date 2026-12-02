@@ -1,3 +1,8 @@
 de.kcfallum.lobby
 de.kcfallum.lobby.command
+de.kcfallum.lobby.config
+de.kcfallum.lobby.event
+de.kcfallum.lobby.listener
+de.kcfallum.lobby.model
 de.kcfallum.lobby.npc
+de.kcfallum.lobby.queue
