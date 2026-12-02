@@ -13,6 +13,14 @@ Die KC Fallum Plattform ist eine modulare Web- und Gaming-Infrastruktur, die fü
 
 ---
 
+## Live-Dokumentationen
+
+- [Component Library – Quellcode](https://github.com/kc-fallum/components)
+- [Component Library – Storybook](https://kc-fallum.github.io/components/)
+- [API-Dokumentation (Swagger UI)](https://api.kcfallum.de/api-docs)
+
+---
+
 ## Modulare Systemstruktur
 
 Das Projekt wird in einem Root-Container (`kc-fallum/root`) als Multi-Repo über Git-Submodule gepflegt und setzt sich aus fünf Hauptsäulen zusammen:
