@@ -1,0 +1,8 @@
+{
+  "label": "Architektur & Design-Regeln",
+  "position": 2,
+  "link": {
+    "type": "doc",
+    "id": "frontends/regeln/schichtenmodell"
+  }
+}

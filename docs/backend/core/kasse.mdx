@@ -1,0 +1,41 @@
+---
+title: Kasse
+description: Dynamische Aggregation von Spieler-, Strafen-, Termin- und Gesamtkassenständen
+sidebar_position: 5
+---
+
+import CodeBlock from '@theme/CodeBlock';
+import KasseModelSource from '../../../../backend/backend-core/src/models/entities/kasse.model.ts?raw';
+
+# Kasse
+
+## Zusammengehörige Komponenten
+
+- **Read-Models:** `src/models/entities/kasse.model.ts`
+- **Service:** `src/services/kasse.service.ts`
+- **Routen & Validierung:** `src/routes/kasse.routes.ts`, `src/models/schemas/zod.kasse.ts`
+- **Externer Client:** `src/clients/transaction.client.ts` (Abruf der manuellen Transaktionssummen aus `backend-transaction`)
+
+---
+
+## Warum es kein eigenes Datenbank-Entity gibt
+
+Kassenstände sind reine Ableitungen aus `SpielerStrafe`, `Beitrag`, `Termin`/`Attendance` und den manuellen Einnahmen/Ausgaben aus `backend-transaction`. Eine persistierte Kassen-Tabelle würde bei jeder nachgetragenen oder geänderten Strafe sofort veralten. `KasseService` aggregiert alle Stände dynamisch und cached die Ergebnisse `300 s` in Redis (`kasse:*`).
+
+---
+
+## Funktionsweise & Aggregationsregeln
+
+- **Spieler-Auswertung (`KasseSpieler`):** Summiert `betrag * anzahl` und `anzahl` je Spieler per SQL-`QueryBuilder`; im Detailmodus (`simple !== true`) zusätzlich gruppiert nach Katalog-Eintrag (`KasseStrafe`).
+- **Strafen-Auswertung (`KasseStrafe`):** Summiert Beträge und Häufigkeiten gruppiert nach Katalog-Eintrag (filterbar nach Katalog, Spieler, Typ und Zeitraum).
+- **Termin-Auswertung (`KasseTermin`):** Aggregiert je Termin (Service-Limit max. `100`) Gesamtsumme, Anzahl, Teilnehmer und Pumpenkönig.
+  - **Durchschnittsregel (`average`):** Berücksichtigt ausschließlich Strafen **anwesender** Spieler (`anwesend = true`), deren Katalogtyp `!== "Sozial"` ist, geteilt durch die Zahl der anwesenden Spieler.
+- **Gesamtkasse (`KasseTotal`):** Kombiniert bezahlte/offene Strafen, bezahlte/offene Beiträge, aktive Spielerzahl, Summen je Strafentyp sowie `einnahmen` und `ausgaben` aus `backend-transaction` (Abruf über `x-service-secret`, Fallback `{ einnahmen: 0, ausgaben: 0 }` bei Ausfall).
+
+---
+
+## Read-Model-Schnittstellen (`kasse.model.ts`)
+
+<CodeBlock language="typescript" title="backend/backend-core/src/models/entities/kasse.model.ts">
+  {KasseModelSource}
+</CodeBlock>

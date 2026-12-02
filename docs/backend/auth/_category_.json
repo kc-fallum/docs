@@ -1,8 +1,8 @@
 {
-  "label": "Auth & Identity Service",
-  "position": 3,
+  "label": "Auth Service",
+  "position": 7,
   "link": {
-    "type": "generated-index",
-    "description": "Zentraler Identity Provider, OIDC-Server, WebAuthn/Passkeys, Passport OAuth und Berechtigungsverwaltung"
+    "type": "doc",
+    "id": "backend/auth/overview"
   }
 }

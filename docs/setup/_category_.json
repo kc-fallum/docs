@@ -1,9 +1,9 @@
 {
-  "label": "Setup & Deployment",
-  "position": 5,
+  "label": "Setup Guide",
+  "position": 3,
   "link": {
     "type": "generated-index",
     "slug": "/setup",
-    "description": "Anleitungen für das lokale Entwicklungssetup sowie das Produktions- und Fallback-Deployment der KC Fallum Plattform."
+    "description": "Voraussetzungen, Einrichtung über Infisical und Docker Compose sowie Server- und optionaler Fallback-Betrieb."
   }
 }

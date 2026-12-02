@@ -1,0 +1,154 @@
+---
+title: KC Fallum Dokumentation
+description: Übersicht über die digitale Infrastruktur, Services und Systemarchitektur von KC Fallum
+sidebar_position: 1
+slug: /
+---
+
+import QuickLinks from '@site/src/components/QuickLinks';
+
+# KC Fallum Dokumentation
+
+Diese Dokumentation beschreibt den Aufbau, den Betrieb und die Code-Struktur der digitalen Umgebung von KC Fallum. Sie gliedert sich in drei Bereiche:
+
+1. **Verwaltung ([Frontend](/frontends/overview) & [Backend](/backend/overview))** — Mitglieder-Portal, Administrations-Dashboard, Finanzen, Medien und Authentifizierung.
+2. **[Minecraft-Service](/minecraft/plugins)** — Erstellen, Starten und Verwalten eigener Minecraft-Server samt Proxy- und Lobby-Anbindung.
+3. **[Worker](/backend/worker)** — Spezialisierte Hintergrund- und Edge-Dienste für E-Mail-, Medien- und Zahlungsverarbeitung.
+
+## Schnellzugriff
+
+<QuickLinks
+  items={[
+    {
+      title: 'GitHub',
+      description: 'Quellcode und Repositories der Organisation',
+      href: 'https://github.com/kc-fallum',
+    },
+    {
+      title: 'Setup Guide',
+      description: 'Lokale Einrichtung und Server-Betrieb',
+      to: '/setup',
+    },
+    {
+      title: 'Storyboard Components',
+      description: 'Interaktive UI-Komponenten-Dokumentation',
+      href: 'https://kc-fallum.github.io/components/',
+    },
+    {
+      title: 'API-Routen',
+      description: 'Live Swagger-UI der API',
+      href: 'https://api.kcfallum.de/api-docs',
+    },
+    {
+      title: 'Statusseite',
+      description: 'System- und Container-Monitoring (Beszel)',
+      href: 'https://status.kcfallum.de/',
+    },
+    {
+      title: 'Health-Check',
+      description: 'Live-Zustand von Gateway und Backend-Services',
+      href: 'https://api.kcfallum.de/health',
+    },
+    {
+      title: 'Frontend',
+      description: 'Portal, Dashboard, SSO, Gameserver und Galerie',
+      to: '/frontends/overview',
+    },
+    {
+      title: 'Backend',
+      description: 'Gateway, Fach-Services und Architekturregeln',
+      to: '/backend/overview',
+    },
+    {
+      title: 'Packages',
+      description: 'Geteilte npm-Pakete und Bibliotheken',
+      to: '/packages/overview',
+    },
+    {
+      title: 'Worker',
+      description: 'Asynchrone Dienste und Edge-Worker',
+      to: '/backend/worker',
+    },
+  ]}
+/>
+
+## Systemarchitektur
+
+Die digitale Darstellung von KC Fallum ist ein Verbund spezialisierter Microservices, damit jeder Dienst unabhängig gebaut, versioniert und deployed werden kann. Das Root-Repository (`kc-fallum/root`) führt die eigenständigen Repositories als Git-Submodule zusammen und übernimmt die gemeinsame Orchestrierung für Entwicklung und Betrieb.
+
+### 1. Repository
+
+#### a) Ordnerstruktur
+
+```text
+root/                                    # Container-Repository für Orchestrierung und lokale Entwicklung
+├── packages/                            # Geteilte Pakete für Frontend, Backend und gemeinsame Verträge
+│   ├── shared/shared-library            # Gemeinsame Modelle, Validierungsregeln, Fehlermeldungen und Berechtigungen
+│   ├── backend/backend-library          # Gemeinsame Server-Basis für Auth, Fehlerbehandlung, Datenbank und Messaging
+│   ├── frontend/frontend-library        # API-Clients, Authentifizierungs-State, Benachrichtigungen und Build-Basis
+│   └── frontend/components              # Wiederverwendbare UI-Komponenten, Formulare, Tabellen und Design-Tokens
+│
+├── backend/                             # Backend-Services, Worker und API-Tests
+│   ├── backend-gateway                  # Zentraler Einstiegspunkt, Weiterleitung und Schutz der API
+│   ├── backend-auth                     # Anmeldung, Benutzerkonten, Rollen, API-Keys und SSO
+│   ├── backend-core                     # Kernverwaltung für Termine, Anwesenheiten, Strafen, Beiträge und Kasse
+│   ├── backend-transaction              # Verwaltung von Kassenbuchungen und Belegen
+│   ├── backend-media                    # Medienverwaltung, Alben, Bilder und Dateispeicher-Zugriff
+│   ├── backend-setting                  # Globale Vereinseinstellungen, Design-Konfiguration und Push-Abos
+│   ├── backend-email                    # Versand von E-Mails und Browser-Push-Benachrichtigungen
+│   ├── backend-gameservice              # Verwaltung, Steuerung und Backups der Minecraft-Server
+│   ├── backend-paypal                   # Automatische Zahlungszuordnung aus PayPal-Benachrichtigungsmails
+│   ├── quickmail                        # Webmail und Mail-Routing
+│   └── postman                          # API-Test-Sammlungen für automatisierte Endpunkt-Prüfungen
+│
+├── frontend/                            # Web-Anwendungen für Mitglieder und Administration
+│   ├── frontend-client                  # Mitglieder-Portal für Termine, Ranglisten, Strafen und Profil
+│   ├── frontend-dashboard               # Administrations-Oberfläche für Vorstand und Kassenwarte
+│   ├── frontend-sso                     # Zentrale Anmelde-, Registrierungs- und Passkey-Oberfläche
+│   ├── frontend-gameserver              # Oberfläche zum Erstellen, Steuern und Konfigurieren von Spieleservern
+│   └── frontend-media                   # Galerie für Vereinsalben und Event-Fotos
+│
+├── game/plugins/                        # Erweiterungen für das Minecraft-Netzwerk
+│   ├── lib                              # Gemeinsame Schnittstelle und API-Anbindung der Spieleserver-Plugins
+│   ├── lobby                            # Lobby-Verwaltung, Server-NPCs und Warteschlangen
+│   └── proxy                            # Proxy-Steuerung, dynamische Server-Registrierung und Whitelist
+│
+├── workflows/                           # Wiederverwendbare CI/CD-Vorlagen für alle Repositories
+├── docs/                                # Dokumentation der gesamten Umgebung
+├── docker-compose.prod.yml              # Produktive Container-Orchestrierung auf dem Heimserver
+├── docker-compose.test.yml              # Lokale Container-Umgebung für Entwicklung und Tests
+└── docker-compose.fallback.yml          # Container-Orchestrierung für einen Standby-Fallback-Betrieb
+```
+
+#### b) Begründung der Trennung
+
+**Getrennte Repositories mit Submodulen im Root**
+
+Jeder Service und jedes Paket liegt in einem eigenen Git-Repository und wird nur über das Root-Repository gebündelt. Dadurch löst eine Änderung im Kassen-Service keinen unnötigen Build für die Galerie oder die Minecraft-Plugins aus. Jeder Dienst besitzt seinen eigenen Release-Zyklus, ein kleines Container-Image und eine eigene Pipeline. Gleichzeitig bleibt im Root-Repository ein zentraler Einstiegspunkt für die lokale Gesamtumgebung und die Compose-Konfiguration erhalten.
+
+**Aufteilung der Packages in vier Pakete**
+
+- `@kc-fallum/shared` hält Validierungsregeln, Berechtigungsdefinitionen, standardisierte Meldungen und Basis-Clients ohne Server- oder Browser-Abhängigkeiten bereit. So nutzen Backend und Frontend dieselben Regeln ohne doppelte Pflege.
+- `@kc-fallum/backend-lib` kapselt reine Server-Infrastruktur wie Express-Middlewares, Datenbank-Basis und RabbitMQ-Anbindung, damit diese nicht versehentlich in Browser-Bundles landen.
+- `@kc-fallum/frontend-lib` bündelt die Frontend-Clients, den Session- und Offline-State, Benachrichtigungen sowie die gemeinsame Vite-Konfiguration.
+- `@kc-fallum/components` stellt das Design-Token-System und alle UI-Bausteine getrennt von der Anwendungslogik bereit, sodass sie in allen Frontends einheitlich verwendet und separat im Storybook dokumentiert werden können.
+
+#### c) Tech Stack
+
+**Frontend**
+
+Die Web-Oberflächen (`frontend-client`, `frontend-dashboard`, `frontend-sso`, `frontend-gameserver`) nutzen **Lit 3**, **Vite**, **Tailwind 4**, `@lit-labs/router` und **TanStack Query**. Die Galerie (`frontend-media`) nutzt **React 19** mit **TanStack Router** und **TanStack Query** und bindet dieselben UI-Komponenten aus `@kc-fallum/components` ein.
+
+*Begründung:* Standardisierte Web Components aus `@kc-fallum/components` funktionieren unabhängig vom genutzten Rahmenwerk, halten die Bundle-Größen klein und sorgen über das gemeinsame Token-System für ein einheitliches Erscheinungsbild über alle Anwendungen hinweg.
+
+**Backend**
+
+Die Backend-Services laufen auf **Node.js** und **TypeScript** mit **Express 5**, **TypeORM**, **PostgreSQL 16**, **Zod 4**, **RabbitMQ** und **Redis**.
+
+*Begründung:* Durch TypeScript in Frontend und Backend lassen sich Validierungsregeln, Berechtigungen und API-Verträge direkt über `@kc-fallum/shared` teilen. Express 5, TypeORM und PostgreSQL bieten eine einheitliche Struktur über alle Fach-Services bei gleichzeitig geringem Arbeitsspeicherbedarf pro Container auf dem Heimserver.
+
+**Worker**
+
+Externe Mail- und Webhook-Aufgaben laufen als **Cloudflare Workers** mit **TypeScript** und `wrangler` (`quickmail` zusätzlich mit **SvelteKit**, **Cloudflare D1** und **Cloudflare R2**; `backend-paypal` als reiner Webhook-Worker). Interne asynchrone Aufgaben übernimmt `backend-email` auf Basis von **Node.js**, **RabbitMQ**, **React Email**, **Nodemailer** und **Web-Push**.
+
+*Begründung:* Eingehende Webhooks und das Webmail-Gateway sind am Edge rund um die Uhr erreichbar, ohne den Heimserver mit separaten Mail- oder Webhook-Daemons zu belasten. Interne Benachrichtigungen laufen entkoppelt über RabbitMQ, damit API-Anfragen nicht auf den SMTP-Versand warten müssen.

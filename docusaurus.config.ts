@@ -36,6 +36,12 @@ const config: Config = {
     locales: ['de'],
   },
 
+  markdown: {
+    mermaid: true,
+  },
+
+  themes: ['@docusaurus/theme-mermaid'],
+
   presets: [
     [
       'classic',
@@ -89,25 +95,29 @@ const config: Config = {
       },
       items: [
         {
-          to: '/architecture',
+          to: '/#systemarchitektur',
           label: 'Systemarchitektur',
           position: 'left',
         },
         {
-          to: '/standards',
-          label: 'Standards & Blueprints',
-          position: 'left',
-        },
-        {
-          to: '/dependencies',
+          to: '/infrastruktur/overview',
           label: 'Infrastruktur',
           position: 'left',
         },
         {
-          href: 'pathname:///docs/javadoc/kcfallum-api/index.html',
-          label: 'JavaDoc API ↗',
+          to: '/setup',
+          label: 'Setup',
           position: 'left',
-          target: '_blank',
+        },
+        {
+          to: '/backend/overview',
+          label: 'Backend',
+          position: 'left',
+        },
+        {
+          to: '/frontends/overview',
+          label: 'Frontend',
+          position: 'left',
         },
         {
           href: 'https://github.com/kc-fallum',
@@ -124,22 +134,18 @@ const config: Config = {
           items: [
             {
               label: 'Systemarchitektur',
-              to: '/architecture',
+              to: '/#systemarchitektur',
             },
             {
-              label: 'Infrastruktur & Externe Abhängigkeiten',
-              to: '/dependencies',
+              label: 'Infrastruktur',
+              to: '/infrastruktur/overview',
             },
             {
-              label: 'Setup & Deployment',
+              label: 'Setup Guide',
               to: '/setup',
             },
             {
-              label: 'Architektur- & Design-Standards',
-              to: '/standards',
-            },
-            {
-              label: 'API Gateway & Routing',
+              label: 'API Gateway',
               to: '/backend/gateway/overview',
             },
           ],
@@ -149,15 +155,15 @@ const config: Config = {
           items: [
             {
               label: 'Shared Packages',
-              to: '/packages/shared',
+              to: '/packages/overview',
             },
             {
               label: 'Frontends',
-              to: '/frontends/frontend-guide',
+              to: '/frontends/overview',
             },
             {
               label: 'Backend Services',
-              to: '/backend/backend-guide',
+              to: '/backend/overview',
             },
             {
               label: 'Minecraft Plugins',
@@ -171,6 +177,10 @@ const config: Config = {
             {
               label: 'GitHub Organization',
               href: 'https://github.com/kc-fallum',
+            },
+            {
+              label: 'Storyboard Components',
+              href: 'https://kc-fallum.github.io/components/',
             },
             {
               label: 'Status Monitor',

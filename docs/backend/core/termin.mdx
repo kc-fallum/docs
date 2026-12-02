@@ -1,0 +1,64 @@
+---
+title: Termin & Anwesenheit
+description: Planung, Teilnehmer- und Reihenfolge-Verwaltung sowie Abschluss von Kegelterminen
+sidebar_position: 2
+---
+
+import CodeBlock from '@theme/CodeBlock';
+import TerminSource from '../../../../backend/backend-core/src/models/entities/termin.entity.ts?raw';
+import AttendanceSource from '../../../../backend/backend-core/src/models/entities/attendance.entity.ts?raw';
+
+# Termin & Anwesenheit
+
+## Zusammengehörige Komponenten
+
+- **Entities:** `src/models/entities/termin.entity.ts`, `src/models/entities/attendance.entity.ts`
+- **Services:** `src/services/termin.service.ts`, `src/services/absage.service.ts`
+- **Routen & Validierung:** `src/routes/termin.routes.ts`, `src/routes/absage.routes.ts`, `src/models/schemas/zod.termin.ts`, `src/models/schemas/zod.absage.ts`
+
+---
+
+## Funktionsweise
+
+- **Termin anlegen, bearbeiten, abfragen und löschen:** Termine lassen sich frei anlegen (ohne Überschneidungsprüfung), ändern, nach Zeitraum/Spieler/Strafe filtern (`all`, `last`, `next`, `byId`) und löschen. Beim Anlegen fügt `TerminService` automatisch alle aktiven Spieler mit `anwesend: true` zur Teilnehmerliste hinzu.
+- **An- und Abmeldung:** Spieler können einem Termin hinzugefügt, nach vorheriger Absage wieder auf `anwesend: true` gesetzt, mit einem Grund (`reason`) als abwesend (`anwesend: false`) markiert oder ohne Grund komplett aus der Liste entfernt werden.
+- **Kegelreihenfolge festlegen:** Die Reihenfolge (`order`) der Teilnehmer lässt sich transaktional neu ordnen (verwendet temporäre negative Offsets, um Kollisionen zu vermeiden).
+- **Termin abschließen:** Sobald beim Bearbeiten ein `pumpenkonig` gesetzt wird, gilt der Termin fachlich als abgeschlossen: Der vollständige Termin wird asynchron als eigenes Tabellenblatt (`TT-MM-JJJJ`) nach Google Sheets exportiert und als `SocketEvent.TERMIN_CLOSED` an berechtigte Clients gesendet.
+- **Caching & Kaskadierung:** Abfragen werden `300 s` in Redis (`termin:*`) gecached. Beim Löschen eines Termins entfernt PostgreSQL über `ON DELETE CASCADE` automatisch alle verknüpften `Attendance`- und `SpielerStrafe`-Einträge.
+
+---
+
+## Entity `Termin`
+
+| Feld / Relation | Typ & Grenzen | Bedeutung & Begründung |
+|---|---|---|
+| `id`, `createdAt`, `updatedAt` | `BaseEntity` | UUID-Primärschlüssel und Änderungszeitstempel. |
+| `year`, `month` | `int`, NOT NULL (`1–12`) | Aus `datum` abgeleitet; ermöglicht schnelle Jahres-/Monatsfilter ohne Datumsfunktionen in SQL. |
+| `datum` | `timestamp`, NOT NULL | Konkreter Zeitpunkt des Kegeltermins. |
+| `title` | `varchar`, nullable (`1–100` Zeichen) | Optionaler Titel für besondere Termine (z. B. Jahreshauptversammlung). |
+| `beschreibung` | `varchar`, nullable (`min. 1` Zeichen) | Optionale Hinweise oder Notizen zum Termin. |
+| `pumpenkonig` | `ManyToOne` → `Spieler`, nullable | Dient bewusst sowohl als Verweis auf den Pumpenkönig als auch als Abschluss-Indikator (kein separates `abgeschlossen`-Boolean nötig). |
+| `strafen` | `OneToMany` → `SpielerStrafe[]` | Verhängte Strafen dieses Termins (`cascade: ["insert", "update", "remove"]`). |
+| `attendances` | `OneToMany` → `Attendance[]` | Teilnehmer- und Absageliste (`cascade: ["insert", "update", "remove"]`). |
+
+<CodeBlock language="typescript" title="backend/backend-core/src/models/entities/termin.entity.ts">
+  {TerminSource}
+</CodeBlock>
+
+---
+
+## Entity `Attendance`
+
+| Feld / Relation | Typ & Grenzen | Bedeutung & Begründung |
+|---|---|---|
+| `id`, `createdAt`, `updatedAt` | `BaseEntity` | UUID-Primärschlüssel und Audit-Zeitstempel. |
+| `@Unique(["spieler", "termin"])` | Tabellen-Constraint | Erzwingt auf Datenbankebene eindeutig einen Anwesenheitsstatus pro Spieler und Termin. |
+| `anwesend` | `boolean`, NOT NULL | Zweizustand: `true` = anwesend, `false` = abgesagt. |
+| `reason` | `varchar`, nullable | Optionaler Absagegrund bzw. Hinweis des Spielers. |
+| `order` | `int`, `@Generated("increment")` | Automatisch hochgezählte Positionsnummer für eine stabile Reihenfolge (z. B. Kegelreihenfolge). |
+| `termin` | `ManyToOne` → `Termin` (`ON DELETE CASCADE`) | Entfernt alle Anwesenheitseinträge automatisch mit, wenn ein Termin gelöscht wird. |
+| `spieler` | `ManyToOne` → `Spieler` | Verweist auf den Spieler (ohne Cascade, damit historische Teilnehmerlisten bei Soft-Delete erhalten bleiben). |
+
+<CodeBlock language="typescript" title="backend/backend-core/src/models/entities/attendance.entity.ts">
+  {AttendanceSource}
+</CodeBlock>

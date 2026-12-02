@@ -1,0 +1,46 @@
+---
+title: Spieler (Stammdaten)
+description: Führende Mitglieder-Stammdaten, Registrierungscodes, Google-Sheets-Erstimport und Event-Verteilung
+sidebar_position: 3
+---
+
+import CodeBlock from '@theme/CodeBlock';
+import SpielerSource from '../../../../backend/backend-auth/src/models/entities/spieler.entity.ts?raw';
+
+# Spieler (Stammdaten)
+
+## Zusammengehörige Komponenten
+
+- **Entity:** `src/models/entities/spieler.entity.ts`
+- **Service & Import:** `src/services/spieler.service.ts`, `src/client/google.client.ts`
+- **Routen & Validierung:** `src/routes/spieler.routes.ts`, `src/models/schemas/zod.spieler.ts`
+
+---
+
+## Funktionsweise
+
+- **Führende Quelle & Event-Sync:** `backend-auth` hält die autoritativen Spieler-Stammdaten (Duplikatprüfung auf `(vorname, nachname)`, Abfrage-Limit max. `30`) und verteilt jede Änderung per RabbitMQ (`profil.created`, `profil.updated`, `profil.deleted`, `profil.initialized`) an `backend-core`.
+- **Registrierungscode:** Admins erzeugen eindeutige 8-stellige alphanumerische Codes zur Konto-Verknüpfung. Im Standard-DTO wird der Code entfernt; nur Admins sehen ihn über `SpielerDTO.Base`.
+- **Namenssuche (Fuzzy):** `getByName` prüft zuerst exakte/Präfix-/Suffix-Treffer und fällt bei `fuzzy = true` auf Levenshtein-Distanz (`max(1, floor(len * 0.35))`) zurück (u. a. genutzt von `backend-paypal`).
+- **Avatar & Google-Sheets-Erstimport:** Avatar-Uploads werden an `backend-media` delegiert (`avatarClient`); hier bleibt nur die Medien-UUID gespeichert. Ist die Tabelle beim Start leer, importiert `googleService.initializeSpieler()` die Mitgliederliste einmalig aus Google Sheets (`Rang.MEMBER`, `active: true`, inkl. generierter Codes) und publiziert danach `profil.initialized`.
+- **Rechte & Löschung:** Nur `Role.ADMIN` darf `rang`, `active` und `membership` ändern; Besitzer oder Admin dürfen Name, Geburtsdatum und Avatar pflegen. Unverknüpfte Spieler werden per Soft-Delete entfernt und via `profil.deleted` gemeldet (bei verknüpftem Konto entfernt der Löschpfad Konto und Spieler zusammen).
+
+---
+
+## Entity `Spieler`
+
+| Feld | Typ & Grenzen | Bedeutung & Begründung |
+|---|---|---|
+| `id`, `createdAt`, `updatedAt` | `BaseEntity` | UUID-Primärschlüssel, der per RabbitMQ als gemeinsame ID in `backend-core` übernommen wird. |
+| `vorname`, `nachname` | `varchar`, NOT NULL | Namensfelder (inkl. berechnetem Getter `name`) für Anzeige, Suche und Event-Sync. |
+| `geburtsdatum` | `timestamp`, nullable | Optionales Geburtsdatum für den täglichen Geburtstags-Cron (`cron.daily`). |
+| `registrierungscode` | `varchar`, nullable | Einmaliger 8-stelliger Code, der nach erfolgreicher Konto-Verknüpfung sofort wieder auf `null` gesetzt wird. |
+| `rang` | `varchar`, NOT NULL (`Rang`) | Vereinsstatus (`"Besucher"`, `"Gast"`, `"Mitglied"`) — steuert QuickMail-Berechtigung und Sichtbarkeit in `backend-core`. |
+| `active` | `boolean`, NOT NULL | Kennzeichnet aktive Teilnehmer (steuert automatische Aufnahme in neue Termine). |
+| `membership` | `boolean`, NOT NULL | Kennzeichnet beitragspflichtige Mitglieder. |
+| `avatar` | `varchar`, nullable | Medien-UUID des Profilbilds in `backend-media`. |
+| `deletedAt` | `@DeleteDateColumn`, nullable | Soft-Delete-Zeitstempel zum Schutz historischer Referenzen. |
+
+<CodeBlock language="typescript" title="backend/backend-auth/src/models/entities/spieler.entity.ts">
+  {SpielerSource}
+</CodeBlock>

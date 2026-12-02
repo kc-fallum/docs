@@ -1,0 +1,43 @@
+---
+title: API-Keys
+description: Gehashte Maschinen-Schlüssel, Berechtigungsmatrizen und 5-Minuten-JWT-Tausch
+sidebar_position: 5
+---
+
+import CodeBlock from '@theme/CodeBlock';
+import ApiKeySource from '../../../../backend/backend-auth/src/models/entities/apikey.entity.ts?raw';
+
+# API-Keys
+
+## Zusammengehörige Komponenten
+
+- **Entity:** `src/models/entities/apikey.entity.ts`
+- **Service & Utilities:** `src/services/apikey.service.ts`, `src/utils/api-key.utils.ts`
+- **Routen & Validierung:** `src/routes/{apikey,public}.routes.ts`, `src/models/schemas/zod.permission.ts`
+
+---
+
+## Funktionsweise
+
+- **Erstellung & Einmal-Zustellung:** Setzt einen existierenden Besitzer mit verifizierter E-Mail voraus (`ValidationError` sonst). Der Klartext-Schlüssel (`<prefix><randomHex>_<base36Timestamp>`) wird niemals gespeichert oder per HTTP zurückgegeben, sondern ausschließlich einmalig per E-Mail (`emailService.sendApiKey`) an den Besitzer versendet.
+- **Validierung & 5-Minuten-JWT-Tausch (`POST /token`):** Prüft Key-Format per Regex, sucht den Datensatz über `keyHash`, vergleicht konstant (`crypto.timingSafeEqual`) und prüft `expiresAt`. Bei Erfolg signiert `SessionService` ein **5 Minuten** (`300 s`) gültiges HS256-JWT inklusive `apiKey`-Permissions und Besitzer-Claims – dieses Kurzzeit-JWT nutzen alle anderen Services via `sessionClient` (`x-api-key`).
+- **Pflege, Rotation & Widerruf:** Name, erlaubte Bereiche, Berechtigungsmatrix, Rate-Limit (`1–1000`, Default `60`) und Ablaufdatum lassen sich aktualisieren; `rotate` erzeugt einen neuen Hash und mailt den neuen Key; `delete` widerruft den Schlüssel sofort.
+
+---
+
+## Entity `ApiKey` (`apikey`)
+
+| Feld / Relation | Typ & Grenzen | Bedeutung & Begründung |
+|---|---|---|
+| `id`, `createdAt`, `updatedAt` | `BaseEntity` | UUID-Primärschlüssel und Änderungszeitstempel. |
+| `name` | `varchar(100)`, NOT NULL | Sprechender Name zur Zuordnung im Dashboard (z. B. `PayPal Worker`, `Minecraft Lobby`). |
+| `keyHash` | `varchar`, `UNIQUE`, NOT NULL | SHA-256-Hex-Hash des Schlüssels – verhindert, dass ein Datenbank-Dump gültige API-Keys offenlegt. |
+| `areas` | `jsonb`, NOT NULL (`min. 1` `Area`) | Erlaubte Anwendungsbereiche (`core`, `auth`, `transaction`, `gameserver`, `media`). |
+| `permissions` | `jsonb`, NOT NULL (`Permission`) | Granulare Matrix (`Area → Resource → Action: boolean`), strikt gegen `apiKeyPermissionActions` validiert. |
+| `limit` | `int`, NOT NULL (`1–1000`, Default `60`) | Konfigurierbares Anfrage-Limit für den Schlüssel. |
+| `expiresAt` | `timestamp`, nullable | Optionales Ablaufdatum für zeitlich befristete Zugriffe. |
+| `user` | `ManyToOne` → `User` (`ON DELETE CASCADE`) | Bindet den Key fest an einen Besitzer; kein API-Key kann mehr Rechte ausüben als sein Besitzer selbst. |
+
+<CodeBlock language="typescript" title="backend/backend-auth/src/models/entities/apikey.entity.ts">
+  {ApiKeySource}
+</CodeBlock>

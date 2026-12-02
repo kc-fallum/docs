@@ -1,0 +1,59 @@
+---
+title: Spieler-Profile & Nutzer-Sync
+description: Entities Profile und User, Verknüpfung über PlayerDB/GeyserMC sowie RabbitMQ-Synchronisation
+sidebar_position: 4
+---
+
+import CodeBlock from '@theme/CodeBlock';
+import ProfileSource from '../../../../backend/backend-gameservice/src/models/entities/profile.entity.ts?raw';
+import UserSource from '../../../../backend/backend-gameservice/src/models/model/user.model.ts?raw';
+
+# Spieler-Profile & Nutzer-Sync
+
+## Zusammengehörige Komponenten
+
+- **Entities:** `src/models/entities/profile.entity.ts`, `src/models/model/user.model.ts`
+- **Services:** `src/services/profile.service.ts`, `src/services/user.service.ts`, `src/services/instance.service.ts`
+- **Client & Routen:** `src/client/mojang.client.ts`, `src/routes/profile.routes.ts`
+
+---
+
+## Funktionsweise
+
+- **Account-Verknüpfung (`POST /profile/link`) ohne Microsoft OAuth:** `backend-gameservice` verwendet **kein** `passport-microsoft` und kein Xbox-OAuth. Stattdessen löst `MojangClient` übergebene Java-Usernamen oder Bedrock-Gamertags über öffentliche REST-APIs auf:
+  - **Java UUID ↔ Username:** `playerdb.co/api/player/minecraft/<id>`
+  - **Bedrock XUID ↔ Gamertag:** `api.geysermc.org/v2/xbox/xuid/<gamertag>` bzw. `/gamertag/<xuid>`
+  - **Skins & Avatare:** `crafthead.net/(body|avatar|cube|bust)/<id>/<size>` (Fallback `"steve"`)
+- **Whitelist- & Rechte-Abgleich:** Nach jeder Aktualisierung eines Profils veröffentlicht `ProfileService.linkAccount` das Event `profil.updated` am Message Broker (für den `WhitelistService` des Velocity-Proxys) und ruft `instanceService.refreshAccess()` auf, damit laufende bzw. konfigurierte Server Whitelist, Ops und Bans aktualisieren.
+- **Lokale Nutzer-Projektion (`User`):** Spiegelt `role`, `emailVerified` und eingebettete `spieler`-Daten (`id`, `name`, `rang`) aus `backend-auth` über `user.created`, `user.updated` und `user.deleted` sowie bei Bedarf on-demand über `ensureUserExists` auf `/profile/me` und `/profile/link`. *(Hinweis: In `UserService` wird bei `user.deleted` zuerst `userDAO.delete(data.id)` vor `profileService.delete(data.id)` ausgeführt, obwohl `Profile.user` ohne `onDelete: "CASCADE"` auf `userId` verweist.)*
+
+---
+
+## Entity `Profile` (`profile`)
+
+| Feld / Relation | Typ & Grenzen | Bedeutung & Begründung |
+|---|---|---|
+| `id`, `createdAt`, `updatedAt` | `BaseEntity` | UUID-Primärschlüssel und Änderungszeitstempel. |
+| `user` | `OneToOne` → `User` (`@JoinColumn({ name: "userId" })`) | Verknüpfter lokaler Benutzerdatensatz. |
+| `userId` | `varchar`, NOT NULL | Expliziter Fremdschlüssel auf `user.id`. |
+| `uuid` | `varchar`, nullable | Verknüpfte Minecraft-Java-UUID. |
+| `xuid` | `varchar`, nullable | Verknüpfte Xbox-/Bedrock-XUID. |
+
+<CodeBlock language="typescript" title="backend/backend-gameservice/src/models/entities/profile.entity.ts">
+  {ProfileSource}
+</CodeBlock>
+
+---
+
+## Entity `User` (`user`)
+
+| Feld | Typ & Grenzen | Bedeutung & Begründung |
+|---|---|---|
+| `id`, `createdAt`, `updatedAt` | `BaseEntity` | Benutzer-UUID aus `backend-auth` samt Änderungszeitstempeln. |
+| `role` | `enum` (`Role`, default `Role.USER`) | Globale Rolle (`Admin`, `Kassenwart`, `Strafenwart`, `Spieler`, `Besucher`). |
+| `emailVerified` | `boolean`, default `false` | Bestätigungsstatus der E-Mail-Adresse. |
+| `spieler` | `json`, nullable | Eingebettetes Objekt mit `id`, `name` und Vereins-`rang` (relevant für `canCreateServer` und Standard-Instanzzugriff). |
+
+<CodeBlock language="typescript" title="backend/backend-gameservice/src/models/model/user.model.ts">
+  {UserSource}
+</CodeBlock>

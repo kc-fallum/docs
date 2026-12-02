@@ -1,8 +1,8 @@
 {
-  "label": "API Gateway",
-  "position": 7,
+  "label": "Gateway",
+  "position": 4,
   "link": {
-    "type": "generated-index",
-    "description": "Zentraler Stateless Reverse-Proxy, CORS, CSP, Rate-Limiting und Socket.io Upgrade-Routing"
+    "type": "doc",
+    "id": "backend/gateway/overview"
   }
 }

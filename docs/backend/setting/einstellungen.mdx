@@ -1,0 +1,72 @@
+---
+title: Benutzereinstellungen & Routing
+description: Entities Setting und User, WebPush-Subscriptions unter /user sowie RabbitMQ-Benachrichtigungs-Routing
+sidebar_position: 2
+---
+
+import CodeBlock from '@theme/CodeBlock';
+import SettingSource from '../../../../backend/backend-setting/src/models/entities/setting.entity.ts?raw';
+import UserSource from '../../../../backend/backend-setting/src/models/entities/nutzer.entity.ts?raw';
+
+# Benutzereinstellungen & Routing
+
+## Zusammengehörige Komponenten
+
+- **Entities:** `src/models/entities/setting.entity.ts`, `src/models/entities/nutzer.entity.ts`
+- **Service & Consumer:** `src/services/settings.service.ts`, `src/consumers/setting.consumer.ts`
+- **Routen, DTOs & Validierung:** `src/routes/settings.routes.ts`, `src/models/dto/setting.dto.ts`, `src/models/validator/settings.validator.ts`
+
+---
+
+## Funktionsweise
+
+- **Lazy-Initialisierung (`SettingService`):** Sowohl `getByUserId()` als auch `update()` legen automatisch fehlende lokale `User`- und `Setting`-Datensätze über `create()` an. Dabei setzt `SettingService.create()` neue Konten explizit auf `theme: "dark"`, `notificationType: "Browser"`, `enabledNotification: false` und alle vier Benachrichtigungskategorien aktiviert (`{ birthday: true, membership: true, termin: true, strafen: true }`) — abweichend von den Datenbank-Defaults auf Spaltenebene (`theme: "light"`, `enabledNotification: true`).
+- **Persönliche Einstellungen & WebPush (`/user`):**
+  - `GET /user` und `PATCH /user` (striktes `updateSettingSchema` ohne unbekannte Felder) lesen und ändern Farbschema sowie Benachrichtigungsoptionen des angemeldeten Benutzers und liefern `SettingDTO`.
+  - `GET /user/vapid-public-key` stellt `VAPID_PUBLIC_KEY` für die WebPush-Registrierung im Browser bereit (ohne Authentifizierung; HTTP `503` bei fehlender Konfiguration).
+  - `POST /user/push-subscription` (`pushSubscriptionSchema` mit `endpoint`-URL, `keys.p256dh` und `keys.auth`) speichert genau eine Browser-Subscription pro Benutzer; `DELETE /user/push-subscription` entfernt sie (`204`, oder `404` falls keine hinterlegt war).
+  - `GET /user/push-subscription/:userId` ist auf den jeweiligen Kontoinhaber selbst oder `Role.ADMIN` beschränkt.
+- **RabbitMQ-Consumer & Benachrichtigungs-Routing (`src/consumers/setting.consumer.ts`):**
+  - `profile.created`: Stößt `settingsService.getByUserId()` an, um Initial-Einstellungen für neue Profile anzulegen.
+  - `profile.deleted`: Entfernt den lokalen `User` per `deleteUser()`, wodurch die verknüpfte `Setting`-Zeile über `ON DELETE CASCADE` mitgelöscht wird.
+  - `notification.dispatch`: Lädt alle `Setting`-Einträge inklusive `user` und filtert für jeden Datensatz:
+    1. gültige `user.id` und `enabledNotification === true`,
+    2. Kategorie nicht explizit abgeschaltet (`notifications[category] !== false`),
+    3. falls `userIds` oder `spielerIds` im Payload gesetzt sind, muss `s.user.id` in der kombinierten Zielmenge liegen.
+  - Für jeden Treffer publiziert `sendNotification()` einen Einzelauftrag auf `notification.send`:
+    - Bei `notificationType` `"Browser"` oder `"push"` (case-insensitive) als `{ type: "push", subscription, category, data }`, sofern `pushSubscription` gesetzt ist.
+    - Andernfalls als `{ type: "email", to: user.email, category, data }`, sofern eine E-Mail-Adresse am lokalen `User` hinterlegt ist.
+
+---
+
+## Entity `Setting` (`setting`)
+
+| Feld / Relation | Typ & Grenzen | Bedeutung & Begründung |
+|---|---|---|
+| `id`, `createdAt`, `updatedAt` | `BaseEntity` | UUID-Primärschlüssel und Änderungszeitstempel. |
+| `theme` | `varchar`, default `"light"` | Gewähltes Farbschema (`"light"` oder `"dark"`); neue Profile über `SettingService.create()` starten mit `"dark"`. |
+| `notificationType` | `varchar`, default `"Browser"` | Bevorzugter Versandkanal (`"Browser"` oder `"Email"`). |
+| `enabledNotification` | `boolean`, default `true` | Globaler Ein-/Ausschalter für Benachrichtigungen; `SettingService.create()` initialisiert diesen Wert mit `false`. |
+| `notifications` | `jsonb`, default `{}` | Kategoriebezogene Schalter je `NotificationTypes`-Schlüssel (`birthday`, `membership`, `termin`, `strafen`). |
+| `pushSubscription` | `jsonb`, nullable, default `null` | Gespeicherte WebPush-Subscription `{ endpoint, keys: { p256dh, auth } }` des Browsers. |
+| `user` | `OneToOne` → `User` (`nullable: false`, `onDelete: "CASCADE"`) | Feste 1:1-Zuordnung (Fremdschlüssel auf `setting`); Löschen des Benutzers entfernt die Einstellungen mit. |
+
+<CodeBlock language="typescript" title="backend/backend-setting/src/models/entities/setting.entity.ts">
+  {SettingSource}
+</CodeBlock>
+
+---
+
+## Entity `User` (`nutzer`)
+
+| Feld / Relation | Typ & Grenzen | Bedeutung & Begründung |
+|---|---|---|
+| `id`, `createdAt`, `updatedAt` | `BaseEntity` | Benutzer-UUID (gleich der ID aus `backend-auth`) samt Zeitstempeln. |
+| `email` | `varchar`, nullable | E-Mail-Adresse des Benutzers für den `Email`-Versandpfad in `notification.dispatch`. |
+| `role` | `varchar` (`Role`), nullable | Gespiegelte Berechtigungsrolle. |
+| `emailVerified` | `boolean`, default `false` | Bestätigungsstatus der E-Mail-Adresse. |
+| `setting` | `OneToOne` → `Setting` (`cascade: true`) | Verknüpfte persönliche Benutzereinstellungen. |
+
+<CodeBlock language="typescript" title="backend/backend-setting/src/models/entities/nutzer.entity.ts">
+  {UserSource}
+</CodeBlock>

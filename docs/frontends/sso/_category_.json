@@ -1,8 +1,8 @@
 {
-  "label": "SSO & Identity Portal",
-  "position": 4,
+  "label": "SSO",
+  "position": 5,
   "link": {
-    "type": "generated-index",
-    "description": "Zentrales Single Sign-On Portal (auth.kcfallum.de) mit Passkeys, WebAuthn und Google OAuth"
+    "type": "doc",
+    "id": "frontends/sso/overview"
   }
 }

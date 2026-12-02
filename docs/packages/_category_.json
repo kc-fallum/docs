@@ -1,8 +1,8 @@
 {
-  "label": "Shared Packages",
-  "position": 6,
+  "label": "Packages",
+  "position": 4,
   "link": {
-    "type": "generated-index",
-    "description": "Zentrale npm-Pakete der KC Fallum Plattform (GitHub Packages Registry)"
+    "type": "doc",
+    "id": "packages/overview"
   }
 }

@@ -1,8 +1,0 @@
-{
-  "label": "Pages",
-  "position": 2,
-  "link": {
-    "type": "generated-index",
-    "description": "Die 10 Administrations-Pages des Dashboards – jede strukturiert nach dem 5-Dateien-Muster (Page, CSS, Form, Spec, Service)"
-  }
-}

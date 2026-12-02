@@ -1,0 +1,64 @@
+---
+title: Dateien & Nutzer-Replikat
+description: Basis-Entity Metadata (Single-Table Inheritance), Avatare, Icons, PDF-Dokumente und lokale User-Projektion
+sidebar_position: 3
+---
+
+import CodeBlock from '@theme/CodeBlock';
+import MetadataSource from '../../../../backend/backend-media/src/models/entities/metadata.entity.ts?raw';
+import UserSource from '../../../../backend/backend-media/src/models/entities/user.model.ts?raw';
+
+# Dateien & Nutzer-Replikat
+
+## Zusammengehörige Komponenten
+
+- **Entities:** `src/models/entities/metadata.entity.ts`, `src/models/entities/user.model.ts`
+- **Services:** `src/services/avatar.service.ts`, `src/services/icon.service.ts`, `src/services/document.service.ts`, `src/services/user.service.ts`, `src/services/storage.service.ts`
+- **Routen, DTOs & Hilfsmodule:** `src/routes/{avatar,icon,document}.routes.ts`, `src/models/dto/metadata.dto.ts`, `src/middleware/media.middleware.ts`, `src/utils/compress.util.ts`, `src/utils/media.util.ts`
+
+---
+
+## Funktionsweise
+
+- **Single-Table Inheritance (`Metadata`):** Alle Dateitypen liegen physisch in der gemeinsamen Tabelle `metadata`. Die Diskriminatorspalte `type` unterscheidet reguläre Dateien (`"Metadata"`) von Galerie-Einträgen (`"picture"`), während `contentType` (`FileType`) nach Fachbereich trennt (`profile`, `icon`, `document`, `album`, `logo`, `attachment`).
+- **Avatare (`AvatarService`, `FileType.PROFILE`):**
+  - Akzeptiert JPEG, PNG und WebP bis `5 MB` und rechnet jedes Bild per `sharp` auf `256 × 256` Pixel im WebP-Format herunter (`profile/<ownerId>/<id>.webp`).
+  - **Single-Avatar-Invariante:** Vor dem Speichern sucht `AvatarService.upload` nach einem bestehenden `FileType.PROFILE`-Datensatz desselben `ownerId` und löscht sowohl das alte MinIO-Objekt als auch die DB-Zeile.
+  - Für `getBySpielerId()` fragt der Service primär über die JSON-Relation `owner.spieler.id` ab und fällt bei TypeORM-/JSON-Fehlern auf ein In-Memory-Filter über alle Profile zurück.
+- **Icons (`IconService`, `FileType.ICON`):** Akzeptiert JPEG, PNG und WebP bis `2 MB` und durchläuft dieselbe `256 × 256`-WebP-Kompression (`icon/<ownerId>/<id>.webp`), ersetzt im Gegensatz zu Avataren jedoch keine vorherigen Icons des Benutzers.
+- **Dokumente (`DocumentService`, `FileType.DOCUMENT`):** Akzeptiert ausschließlich PDFs (`application/pdf`, max. `10 MB`) ohne Nachbearbeitung (`document/<ownerId>/<id>.pdf`). Bietet Upload, Abruf als `DocumentDTO` mit Presigned URL, Umbenennen (`update`) und Löschen; andere Backend-Services (z. B. `backend-transaction` für Kassenbelege und `backend-core`) binden diesen Endpunkt über `documentClient` an.
+- **Lokale Nutzer-Projektion (`User`):** Hält `id`, `role`, `emailVerified` und `{ id, rang }` des Spielers in der `media`-Datenbank vor, damit `Metadata.owner` (`RESTRICT`) und `AlbumAccess.user` (`CASCADE`) echte Datenbank-Fremdschlüssel nutzen können. Die Synchronisation läuft zweigleisig: asynchron über RabbitMQ (`user.created`, `user.updated`, `user.deleted`) sowie synchron on-demand über `ensureLocalUser` bei jedem authentifizierten API-Request.
+
+---
+
+## Entity `Metadata` (`metadata`)
+
+| Feld / Relation | Typ & Grenzen | Bedeutung & Begründung |
+|---|---|---|
+| `id`, `createdAt`, `updatedAt` | `BaseEntity` | UUID-Primärschlüssel und Änderungszeitstempel. |
+| `type` | `varchar`, default `"Metadata"` | TypeORM-STI-Diskriminator (`"Metadata"` oder `"picture"` für [`Picture`](./galerie.mdx#entity-picture-childentitypicture-in-metadata)). |
+| `owner` | `ManyToOne` → `User`, nullable, `onDelete: "RESTRICT"` | Hochladender Benutzer; `RESTRICT` verhindert ein versehentliches Verweisen auf gelöschte Besitzer, solange Dateien existieren. |
+| `name` | `varchar(255)`, NOT NULL | Angezeigter bzw. resultierender Dateiname (bei Avataren/Icons `<mediaId>.webp`). |
+| `contentType` | `enum` (`FileType`), NOT NULL | Fachliche Kategorie (`profile`, `document`, `album`, `logo`, `attachment`, `icon`). |
+| `mediaType` | `varchar(50)`, NOT NULL | Gespeicherter MIME-Typ (`image/webp`, `application/pdf`, etc.). |
+| `storagePath` | `varchar(255)`, NOT NULL, `UNIQUE` | Eindeutiger Objektschlüssel im MinIO-Bucket; wird nicht im `DocumentDTO` ausgeliefert. |
+| `fileSize` | `int`, NOT NULL | Tatsächlich gespeicherte Dateigröße in Bytes (nach optionaler WebP-Kompression). |
+
+<CodeBlock language="typescript" title="backend/backend-media/src/models/entities/metadata.entity.ts">
+  {MetadataSource}
+</CodeBlock>
+
+---
+
+## Entity `User` (`user`)
+
+| Feld | Typ & Grenzen | Bedeutung & Begründung |
+|---|---|---|
+| `id`, `createdAt`, `updatedAt` | `BaseEntity` | Identische Benutzer-UUID aus `backend-auth` samt Zeitstempeln. |
+| `role` | `enum` (`Role`, default `USER`) | Globale Berechtigungsrolle (`Admin`, `Kassenwart`, `Strafenwart`, `Spieler`, `Besucher`). |
+| `emailVerified` | `boolean`, default `false` | Gespiegelter Verifizierungsstatus aus `AuthUser`. |
+| `spieler` | `json`, nullable | Verknüpftes `{ id, rang }`-Objekt (u. a. für `AvatarService.getBySpielerId()`). |
+
+<CodeBlock language="typescript" title="backend/backend-media/src/models/entities/user.model.ts">
+  {UserSource}
+</CodeBlock>

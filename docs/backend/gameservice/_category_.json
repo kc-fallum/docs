@@ -1,8 +1,8 @@
 {
-  "label": "Gameservice",
-  "position": 6,
+  "label": "Gameserver Service",
+  "position": 11,
   "link": {
-    "type": "generated-index",
-    "description": "Dockerode Orchestrierung, Minecraft Server Lifecycle, RCON Protokoll, Restic Backups und Beszel Metriken"
+    "type": "doc",
+    "id": "backend/gameservice/overview"
   }
 }

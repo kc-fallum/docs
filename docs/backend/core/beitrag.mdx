@@ -1,0 +1,42 @@
+---
+title: Beitrag
+description: Verwaltung monatlicher Mitgliedsbeiträge, Standardbetrag und Google-Sheets-Rückschreibung
+sidebar_position: 4
+---
+
+import CodeBlock from '@theme/CodeBlock';
+import BeitragSource from '../../../../backend/backend-core/src/models/entities/beitrag.entity.ts?raw';
+
+# Beitrag
+
+## Zusammengehörige Komponenten
+
+- **Entity:** `src/models/entities/beitrag.entity.ts`
+- **Service:** `src/services/beitrag.service.ts`
+- **Routen & Validierung:** `src/routes/beitrag.routes.ts`, `src/models/schemas/zod.beitrag.ts`
+- **Konfiguration:** `config/beitrag.config.ts`
+
+---
+
+## Funktionsweise
+
+- **Verwaltung:** Monatsbeiträge werden pro `(spieler, monat, jahr)` angelegt (Duplikate lehnt der Service mit `ConflictError` / `409` ab), im Betrag angepasst, als bezahlt oder offen markiert und gelöscht.
+- **Sichtbarkeit & Limits:** Gäste (`Rang.GUEST`) erhalten beim Abruf strikt HTTP `403`. Abfragen liefern standardmäßig `160` und maximal `1000` Datensätze.
+- **Standardbetrag & Erinnerungen:** Der konfigurierte Monatsbetrag liegt in `data/beitrag-config.json` (`betrag > 0`). Es werden keine Beiträge automatisch per Cron angelegt – stattdessen verschickt `core.consumer.ts` am letzten Kalendertag des Monats um `00:00` Uhr eine `MEMBERSHIP`-Erinnerung. Änderungen aus HTTP-Routen werden asynchron in `data_beitrag_monat` (Google Sheets) zurückgeschrieben.
+
+---
+
+## Entity `Beitrag`
+
+| Feld / Relation | Typ & Grenzen | Bedeutung & Begründung |
+|---|---|---|
+| `id`, `createdAt`, `updatedAt` | `BaseEntity` | UUID-Primärschlüssel und Änderungszeitstempel. |
+| `monat` | `int`, NOT NULL (`1–12`) | Getrennte Monatszahl für klare Filterung und Duplikatprüfung ohne Zeitzonen-Effekte. |
+| `jahr` | `int`, NOT NULL (`1900–2100`) | Zugehöriges Beitragsjahr (im DTO zusammen mit `monat` auch als synthetisches Datum verfügbar). |
+| `betrag` | `DECIMAL(10,2)`, NOT NULL (`> 0`) | Fixierter fälliger Betrag in Euro zum Buchungszeitpunkt (unabhängig von späteren Änderungen am Standardbetrag). |
+| `bezahlt` | `timestamp`, nullable | Einziger State-Träger: `null`/`undefined` = *offen*, gesetzter Zeitstempel = *bezahlt*. |
+| `spieler` | `ManyToOne` → `Spieler`, nullable | Zuordnung zum Spieler (wird in Abfragen immer mit `deleted: true` geladen, damit historische Beiträge auch nach Austritt erhalten bleiben). |
+
+<CodeBlock language="typescript" title="backend/backend-core/src/models/entities/beitrag.entity.ts">
+  {BeitragSource}
+</CodeBlock>

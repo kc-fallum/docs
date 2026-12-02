@@ -1,0 +1,50 @@
+---
+title: Nutzer & Anmeldung
+description: Benutzerkonten, Registrierung über Einladungscode, Login, Magic-Link, E-Mail-Verifizierung und Passwort-Reset
+sidebar_position: 2
+---
+
+import CodeBlock from '@theme/CodeBlock';
+import UserSource from '../../../../backend/backend-auth/src/models/entities/nutzer.entity.ts?raw';
+
+# Nutzer & Anmeldung
+
+## Zusammengehörige Komponenten
+
+- **Entity:** `src/models/entities/nutzer.entity.ts`
+- **Services:** `src/services/auth.service.ts`, `src/services/nutzer.service.ts`, `src/services/email.service.ts`, `src/services/token.service.ts`
+- **Routen & Validierung:** `src/routes/{auth,email,oauth,admin}.routes.ts`, `src/models/schemas/zod.auth.ts`
+
+---
+
+## Funktionsweise
+
+- **Registrierung (`LOCAL` & `GOOGLE`):** Eine Kontoerstellung ist ausschließlich mit einem gültigen 8-stelligen `registrierungscode` eines bestehenden `Spieler` möglich. Unmittelbar nach Anlage wird der Einladungscode gelöscht, das Konto mit `Role.USER` angelegt und eine `30-Tage`-Session ausgestellt.
+- **Anmeldung & Passwort-Änderung:** Lokale Konten melden sich per Benutzername oder E-Mail (case-insensitive) und `bcrypt`-gehashtem Passwort an. Bei Passwort-Änderung prüft der Service das bisherige Passwort und sendet eine Bestätigungsmail. Eine Konto-Sperre nach Fehlversuchen existiert in `backend-auth` nicht (Rate-Limiting liegt im `backend-gateway`).
+- **E-Mail-Verifizierung (`24 Std.` TTL):** Erzeugt einen zufälligen 6-stelligen Zahlencode (`100000–999999`), speichert ausschließlich den Hash und sendet Code sowie Link (`?token=<hash>`) über RabbitMQ (`notification.send`). Bei erfolgreicher Prüfung eines `Mitglied`s wird automatisch dessen QuickMail-Postfach angelegt.
+- **Magic-Link (`10 Min.` TTL):** Einmal-Token für passwortlose Anmeldung; bei Einlösung sofort gelöscht. Unbekannte E-Mail-Adressen erhalten aus Anti-Enumerations-Gründen trotzdem eine positive Antwort.
+- **Passwort-Reset (`1 Std.` TTL):** Unterstützt Self-Service per E-Mail (Anti-Enumeration) sowie Admin-generierte Einmal-Tokens.
+- **DTO-Datenschutz:** `emailVerified` wird aus `Boolean(email) && !verificationToken` abgeleitet; E-Mail-Adressen werden in Standard-DTOs maskiert (`m***x@domain.de`).
+
+---
+
+## Entity `User` (`nutzer`)
+
+| Feld / Relation | Typ & Grenzen | Bedeutung & Begründung |
+|---|---|---|
+| `id`, `createdAt`, `updatedAt` | `BaseEntity` | UUID-Primärschlüssel und Änderungszeitstempel. |
+| `username` | `varchar`, NOT NULL | Eindeutiger Anmeldename (im Service geprüft). |
+| `email` | `varchar`, nullable | Optionale E-Mail-Adresse (im Service auf Eindeutigkeit geprüft). |
+| `role` | `varchar`, NOT NULL (`Role`) | Autorisierungsrolle (`Admin`, `Kassenwart`, `Strafenwart`, `Spieler`, `Besucher`; Standard `Spieler`). |
+| `authProvider` | `varchar`, NOT NULL (`AuthProvider`) | Trennt `LOCAL`, `GOOGLE` und `APPLE`, sodass z. B. OAuth-Konten keinen lokalen Passwort-Login erzwingen oder umgehen können. |
+| `password`, `googleId` | `varchar`, nullable | Hash-Passwort (nur `LOCAL`) bzw. Google-Konto-ID (nur `GOOGLE`). |
+| `passwordResetToken` / `Expires` | `varchar` / `timestamp`, nullable | Gehashtes 1-Std.-Token für Passwort-Resets (Hash schützt bei DB-Leak). |
+| `verificationToken` / `Expires` | `varchar` / `timestamp`, nullable | Gehashtes 24-Std.-Token zur E-Mail-Bestätigung; sein Vorhandensein bestimmt zugleich `emailVerified = false`. |
+| `magicLinkToken` / `Expires` | `varchar` / `timestamp`, nullable | Gehashtes 10-Min.-Einmal-Token für Magic-Link-Logins. |
+| `currentChallenge` | `varchar`, nullable | Temporäre WebAuthn-Challenge während Passkey-Registrierung oder -Login. |
+| `spieler` | `OneToOne` → `Spieler` (`nullable: false`) | Zwingende 1:1-Verknüpfung (Fremdschlüssel liegt auf `nutzer`) – kein Benutzerkonto existiert ohne zugeordnetes Vereinsmitglied. |
+| `apiKeys`, `webauthnCredentials` | `OneToMany` | Verknüpfte API-Keys und registrierte Passkeys dieses Kontos. |
+
+<CodeBlock language="typescript" title="backend/backend-auth/src/models/entities/nutzer.entity.ts">
+  {UserSource}
+</CodeBlock>

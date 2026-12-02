@@ -1,53 +1,85 @@
 ---
-title: "Transaction Service: Übersicht & Architektur"
-description: Architektur, Kassenbuch-Führung und Cross-Service Belegdelegation des backend-transaction Microservice
+title: Transaction Service
+description: Verwaltung von Kassenbuchungen, Summenauswertung, Beleg-Delegation und Google-Sheets-Abgleich
 sidebar_position: 1
 ---
 
 import CodeBlock from '@theme/CodeBlock';
-import IndexRoutesSource from '../../../../backend/backend-transaction/src/routes/index.routes.ts?raw';
+import TransactionSource from '../../../../backend/backend-transaction/src/models/entities/transaction.entity.ts?raw';
 
 # Transaction Service (`backend-transaction`)
 
-Der **Transaction Service** ist das buchhalterische Kontrollorgan der Plattform. Er verwaltet das revisionssichere Kassenbuch des Vereins, dokumentiert alle Ein- und Auszahlungen und delegiert Beleg-Uploads synchron an den Media Service.
+`backend-transaction` führt das Kassenbuch für manuelle Buchungen und PayPal-Belege (PostgreSQL-Datenbank `transaction`, intern Port `3000`).
 
 ---
 
-## 1. Aufgaben & Architektur-Besonderheiten
+## Verantwortlichkeiten
 
-* **Revisionssichere Buchungssätze:** Jede finanzielle Bewegung (Beitragseingang, Bar-Einzahlung, Auslagen für Bahnmiete oder Pokale) wird als unveränderliche `TransactionEntity` festgeschrieben.
-* **Keine eigene Dateispeicherung (Cross-Service Delegation):** Der Dienst besitzt absichtlich keine direkte S3-Anbindung. Werden Belege hochgeladen, delegiert der Service die Rohdaten über den `documentClient` aus `@kc-fallum/backend-lib` per HTTP-Multipart-Aufruf an das `backend-media`.
-* **Kassensaldo & Audit:** Berechnet aktuelle Kassenbestände und ermöglicht Wirtschaftsprüfungen durch die Kassenprüfer.
-* **Google Sheets Integration:** Synchronisiert historische Buchungssätze mit der Buchhaltungs-Tabelle `tabellenblatt11`.
-
----
-
-## 2. Der Cross-Service Beleg-Upload-Flow
-
-```mermaid
-sequenceDiagram
-    autonumber
-    actor Admin as Kassenwart
-    participant Trans as backend-transaction
-    participant Media as backend-media (REST)
-    participant S3 as MinIO (Bucket)
-    participant DB as transaction DB
-
-    Admin->>Trans: POST /transaction (mit Beleg-Datei)
-    Trans->>Trans: Validiere Betrag, Datum & Kategorie
-    Trans->>Media: documentClient.upload(file.buffer)
-    Media->>S3: PutObjectCommand()
-    Media-->>Trans: 201 Created (documentId: "uuid-123")
-    Trans->>DB: Speichere TransactionEntity (belegId = "uuid-123")
-    Trans-->>Admin: 201 Created (Transaktion verbucht)
-```
+- Erfasst, filtert und löscht Finanzbuchungen über die Vereinskonten `Bar`, `PP` (PayPal) und `N26`.
+- Berechnet Einnahmen- und Ausgaben-Summen für `backend-core` (`KasseTotal`).
+- Delegiert das Speichern und Entfernen von Belegdokumenten synchron an `backend-media` (kein eigener MinIO-Zugriff).
+- Importiert bestehende Buchungen bei leerer Tabelle aus Google Sheets (`tabellenblatt11`) und schreibt neue Buchungen asynchron zurück.
 
 ---
 
-## 3. Routen-Übersicht & Index-Schalthebel
+## Zusammengehörige Komponenten rund um `Transaction`
 
-Die Datei `src/routes/index.routes.ts` bündelt alle Buchungsendpunkte:
+- **Entity:** `src/models/entities/transaction.entity.ts`
+- **Service:** `src/services/transaktion.service.ts`
+- **Routen & Validierung:** `src/routes/transaction.routes.ts`, `src/models/schemas/zod.transaction.ts`
+- **Google-Sheets-Sync:** `src/client/google.client.ts`, `config/transaction.config.ts`
 
-<CodeBlock language="typescript" title="backend/backend-transaction/src/routes/index.routes.ts">
-  {IndexRoutesSource}
+---
+
+## Funktionsweise
+
+### Buchungen verwalten (`create`, `getAll`, `getByID`, `delete`)
+
+- Neue Buchungen werden gespeichert und bei Aktivierung von `spreadsheet = true` (aus den API-Routen) im Hintergrund nach Google Sheets übertragen, ohne die HTTP-Antwort zu verzögern.
+- Abfragen unterstützen Filter nach `id`, `type`, `konto` sowie Zeitraum (bei Zeitfilterung müssen `startDate` und `endDate` gemeinsam angegeben werden).
+- Buchungen lassen sich dauerhaft über ihre UUID löschen (kein Rück-Löschen im Google Sheet).
+
+### Summen-Auswertung (`getTotals`)
+
+- Aggregiert alle Einnahmen (`FinanceType.EINNAHME`) und Ausgaben (`FinanceType.AUSGABE`), optional eingeschränkt auf `startDate` bis `endDate` (Buchungen ohne `datum` werden bei aktivem Datumsfilter übersprungen).
+- **Wichtige Fachregel:** Einträge mit `type = FinanceType.BELEG` (z. B. vom Worker `backend-paypal` nach automatischer Strafen-Zuordnung angelegt) werden in `getTotals` bewusst **nicht** mitgezählt, damit bezahlte Strafen nicht doppelt in `KasseTotal` erscheinen.
+
+### Beleg-Delegation (`uploadTransactionDocument` / `deleteTransactionDocument`)
+
+- Rechnungen oder Quittungen werden nicht im Transaction-Service gespeichert, sondern mit dem Token des Benutzers über `documentClient` (`@kc-fallum/backend-lib`) an `backend-media` übergeben.
+- `backend-transaction` speichert ausschließlich die zurückgegebene Dokument-UUID am Feld `document`. Existiert bereits ein alter Beleg, wird vor dem neuen Upload best-effort versucht, das Alt-Dokument in `backend-media` zu löschen.
+
+### Google-Sheets-Anbindung (`tabellenblatt11`)
+
+- **Initialer Import beim Start (`src/app.ts`):** Ist die `transaction`-Tabelle leer, liest `googleClient.initializeTransactions()` PayPal-Einnahmen (`A:D`), PayPal-Ausgaben (`F:I`), N26-Einnahmen (`K:N`) und N26-Ausgaben (`P:S`) ab Zeile 3 ein (mit `200 ms` Mindestabstand zwischen Anfragen und Backoff bei HTTP `429`).
+- **Laufender Rück-Sync (`createTransaction`):** Hängt neue `PP`- und `N26`-Buchungen (inklusive `FinanceType.BELEG` in `Y:AB`) formatiert an `tabellenblatt11` an. Buchungen auf `Konto.BAR` bleiben rein in PostgreSQL.
+
+---
+
+## Entity `Transaction`
+
+| Feld | Typ & Grenzen | Bedeutung & Begründung |
+|---|---|---|
+| `id`, `createdAt`, `updatedAt` | `BaseEntity` | UUID-Primärschlüssel und Änderungszeitstempel. |
+| `betrag` | `DECIMAL(12,2)`, NOT NULL (`> 0`) | Speichert Geldbeträge immer als positiven Wert (bis zu 12 Stellen / 2 Nachkommastellen); die Richtung steuert `type`, um Vorzeichenfehler zu vermeiden. |
+| `type` | `varchar`, NOT NULL (`FinanceType`) | `"einnahme"`, `"ausgabe"` oder `"beleg"` — bestimmt Kassenwirksamkeit in `getTotals` und den Zielbereich in Google Sheets. |
+| `konto` | `varchar`, NOT NULL (`Konto`) | `"Bar"`, `"PP"` oder `"N26"` — trennt Zahlungswege und steuert den Google-Sheets-Export. |
+| `datum` | `timestamp`, nullable | Optionales Buchungs- bzw. Zahlungsdatum; erforderlich für Zeitraum-Auswertungen. |
+| `target` | `varchar`, nullable | Optionaler Empfänger, Zahler oder Verwendungszweck. |
+| `beschreibung` | `varchar`, nullable (`min. 1` Zeichen falls gesetzt) | Optionale ergänzende Notiz zur Buchung. |
+| `document` | `uuid`, nullable | Verweis auf ein Belegdokument in `backend-media` statt eigener Binärspeicherung. |
+
+<CodeBlock language="typescript" title="backend/backend-transaction/src/models/entities/transaction.entity.ts">
+  {TransactionSource}
 </CodeBlock>
+
+---
+
+## Konfiguration (Infisical `/transaction`)
+
+| Variable | Zweck |
+|---|---|
+| `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_DATABASE` | Verbindung zur PostgreSQL-Datenbank `transaction` |
+| `JWT_SECRET`, `SERVICE_SECRET`, `AUTH_SERVER_URL` | Authentifizierung von Clients und internen Service-Aufrufen (`backend-core`) |
+| `GOOGLE_SHEETS_ID` | ID des Vereins-Google-Sheets (Service-Account unter `secrets/migration-account.json`) |
+| `PORT`, `NODE_ENV`, `APP_VERSION` | Service-Port (`3000`), TypeORM-`synchronize`-Steuerung und Version für `/health` |

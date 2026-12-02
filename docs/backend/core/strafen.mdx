@@ -1,0 +1,70 @@
+---
+title: Strafen & Katalog
+description: Strafenkatalog mit dynamischen Typen sowie Verbuchung, Zusammenführung und Bezahlung von Spieler-Strafen
+sidebar_position: 3
+---
+
+import CodeBlock from '@theme/CodeBlock';
+import KatalogSource from '../../../../backend/backend-core/src/models/entities/strafenkatalog.entity.ts?raw';
+import StrafeSource from '../../../../backend/backend-core/src/models/entities/spielerstrafe.entity.ts?raw';
+
+# Strafen & Katalog
+
+## Zusammengehörige Komponenten
+
+- **Entities:** `src/models/entities/strafenkatalog.entity.ts`, `src/models/entities/spielerstrafe.entity.ts`
+- **Services:** `src/services/katalog.service.ts`, `src/services/strafen.service.ts`
+- **Routen & Validierung:** `src/routes/katalog.routes.ts`, `src/routes/strafen.routes.ts`, `src/models/schemas/zod.katalog.ts`, `src/models/schemas/zod.strafen.ts`
+- **Konfiguration:** `config/katalog.config.ts`, `config/strafenkatalog.config.ts`
+
+---
+
+## Funktionsweise
+
+### Strafenkatalog & Typen
+
+- **Lesen & Pflegen:** Katalogeinträge sind öffentlich lesbar (`GET /katalog` ohne Login). Anlegen (mit Duplikatprüfung auf `name`), Bearbeiten, transaktionales Umsortieren (`order`) und Löschen sind geschützt und senden Live-Events (`KATALOG_CREATED/UPDATED/DELETED`). Beim Löschen eines Eintrags wird ein verknüpftes Dokument best-effort im Media-Service mitentfernt.
+- **Dynamische Typen (`data/katalog-config.json`):** Strafentypen (`name`, `color`, `icon`; Initial-Seed nutzt `Kegel`, `Spiel`, `Sozial`) lassen sich zur Laufzeit verwalten. Das Umbenennen eines Typs aktualisiert alle zugehörigen `Strafenkatalog`-Einträge; das Löschen wird mit `409` blockiert, solange Einträge diesen Typ verwenden.
+
+### Spieler-Strafen (`SpielerStrafe`)
+
+- **Verbuchung & Smart-Merge:** Strafen werden einem Spieler (optional zu einem Termin) zugeordnet. Wird dieselbe Kombination `(spieler, strafe, termin)` erneut mit **identischem** Einzelbetrag verbucht, erhöht `StrafenService` automatisch `anzahl` statt eine doppelte Zeile zu erzeugen; bei abweichendem Betrag (z. B. variable Spielstrafen) entsteht ein eigener Eintrag.
+- **Bezahlen & Bearbeiten:** Einzelne Strafen können in `anzahl`, `betrag` oder `termin` angepasst und als bezahlt (`bezahlt = Zeitstempel`) bzw. offen (`bezahlt = null`) markiert werden. Alle Änderungen senden `STRAFE_*`-Socket-Events und invalidieren `strafen:*`, `termin:*` sowie `kasse:*` (bei `updatePaid` gezielt `termin:id:<id>` und `kasse:*`).
+- **Debounced Google-Sheets-Sync:** Änderungen an Termin-Strafen werden `2000 ms` pro `(spieler, termin)` gesammelt und dann als aktualisierter Gesamtbetrag sowie Bezahlstatus nach `data_beitrag_stafen` geschrieben.
+
+---
+
+## Entity `Strafenkatalog`
+
+| Feld / Relation | Typ & Grenzen | Bedeutung & Begründung |
+|---|---|---|
+| `id`, `createdAt`, `updatedAt` | `BaseEntity` | UUID-Primärschlüssel und Änderungszeitstempel. |
+| `name` | `varchar`, NOT NULL (`1–100` Zeichen) | Eindeutiger Anzeigename der Strafe oder des Spiels. |
+| `betrag` | `DECIMAL(10,2)`, nullable (`0–1000` EUR) | Optionaler Festbetrag; `null` bildet bewusst variable Spiel- oder Sonderstrafen ab. |
+| `type` | `varchar`, NOT NULL | Freier Typ-Name statt starrem DB-Enum, damit neue Kategorien dynamisch ergänzt und umbenannt werden können. |
+| `beschreibung` | `varchar`, nullable | Optionale Erklärung oder Spielregeln. |
+| `active` | `boolean`, Default `true` | Ermöglicht das Deaktivieren alter Strafen, ohne historische `SpielerStrafe`-Referenzen zu brechen. |
+| `order` | `int`, `UNIQUE`, `@Generated("increment")` | Eindeutige Sortierposition für die Katalog-Darstellung. |
+| `document` | `varchar`, nullable (UUID) | Optionale Verknüpfung zu einem Regelwerk-Dokument in `backend-media`. |
+
+<CodeBlock language="typescript" title="backend/backend-core/src/models/entities/strafenkatalog.entity.ts">
+  {KatalogSource}
+</CodeBlock>
+
+---
+
+## Entity `SpielerStrafe`
+
+| Feld / Relation | Typ & Grenzen | Bedeutung & Begründung |
+|---|---|---|
+| `id`, `createdAt`, `updatedAt` | `BaseEntity` | UUID-Primärschlüssel und Änderungszeitstempel. |
+| `betrag` | `DECIMAL(10,2)`, NOT NULL (`>= 0`) | Speichert den **Einzelbetrag** zum Buchungszeitpunkt, damit spätere Katalog-Preisänderungen alte Strafen nicht verfälschen. Der Gesamtwert wird in DTOs und Kasse als `betrag * anzahl` berechnet. |
+| `anzahl` | `int`, NOT NULL, Default `1` (`>= 1`) | Häufigkeit der Strafe (wird beim Smart-Merge hochgezählt). |
+| `bezahlt` | `timestamp`, nullable | Bildet die beiden States *offen* (`null`) und *bezahlt* (Zeitstempel) eindeutig ohne separates Statusfeld ab. |
+| `spieler` | `ManyToOne` → `Spieler` | Betroffener Spieler. |
+| `strafe` | `ManyToOne` → `Strafenkatalog` | Zugrunde liegender Katalogeintrag. |
+| `termin` | `ManyToOne` → `Termin`, nullable (`ON DELETE CASCADE`) | Optionaler Terminbezug (erlaubt auch terminunabhängige Strafen) mit automatischer Löschung bei Wegfall des Termins. |
+
+<CodeBlock language="typescript" title="backend/backend-core/src/models/entities/spielerstrafe.entity.ts">
+  {StrafeSource}
+</CodeBlock>

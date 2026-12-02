@@ -1,0 +1,69 @@
+---
+title: Übersicht
+description: Übersicht über die fünf KC Fallum Frontends, ihre Frameworks, Routing, Build-Setup und verbindliche Architekturregeln
+sidebar_position: 1
+---
+
+import QuickLinks from '@site/src/components/QuickLinks';
+
+# Frontend: Übersicht
+
+Die Weboberfläche besteht aus fünf eigenständigen Single Page Applications (vier auf **Lit 3**, eine auf **React 19**), die alle auf der gemeinsamen Komponentenbibliothek `@kc-fallum/components` und den API-Clients aus `@kc-fallum/frontend-lib` aufbauen.
+
+## Anwendungen
+
+<QuickLinks
+  items={[
+    {
+      title: 'Portal',
+      description: 'Mitglieder-Portal, Termine, Ranglisten & Profil (kcfallum.de · frontend-client)',
+      to: '/frontends/client/overview',
+    },
+    {
+      title: 'Dashboard',
+      description: 'Verwaltung für Kasse, Strafen, Beiträge & Einstellungen (dashboard.kcfallum.de)',
+      to: '/frontends/dashboard/overview',
+    },
+    {
+      title: 'SSO',
+      description: 'Anmeldung, Registrierung, Passkeys & OAuth (auth.kcfallum.de)',
+      to: '/frontends/sso/overview',
+    },
+    {
+      title: 'Gameserver',
+      description: 'Minecraft-Server-Verwaltung, Konsole & Backups (game.kcfallum.de)',
+      to: '/frontends/gameserver/overview',
+    },
+    {
+      title: 'Galerie',
+      description: 'Alben, Bilder & Zugriffsrechte (galerie.kcfallum.de · frontend-media)',
+      to: '/frontends/gallery/overview',
+    },
+  ]}
+/>
+
+## Technischer Vergleich
+
+| Anwendung | Ordner / Compose-Service | Live-URL (Prod) | Framework & Router | Datenabruf |
+|---|---|---|---|---|
+| **Portal** | `frontend-client` (`client`) | `https://kcfallum.de` | Lit 3 + `@lit-labs/router` | `@lit/task` & `@tanstack/lit-query` |
+| **Dashboard** | `frontend-dashboard` (`dashboard`) | `https://dashboard.kcfallum.de` | Lit 3 + `@lit-labs/router` + `@lit-labs/virtualizer` | überwiegend `@lit/task` (+ `@tanstack/lit-query`) |
+| **SSO** | `frontend-sso` (`sso`) | `https://auth.kcfallum.de` | Lit 3 + `@lit-labs/router` + `@simplewebauthn/browser` | direkte Client-Aufrufe (`authClient` / `emailClient`) |
+| **Gameserver** | `frontend-gameserver` (`gameserver`) | `https://game.kcfallum.de` | Lit 3 + `@lit-labs/router` + `@lit-labs/virtualizer` | `@lit/task` (+ `queryClient` in `app.ts`) |
+| **Galerie** | `frontend-media` (`gallery`) | `https://galerie.kcfallum.de` | **React 19** + `@tanstack/react-router` + React Compiler | `@tanstack/react-query` (`useQuery`) |
+
+---
+
+## Gemeinsame Basis & Build
+
+- **Lit-Frontends (`Portal`, `Dashboard`, `SSO`, `Gameserver`):** Nutzen die gemeinsame Vite-Basiskonfiguration `@kc-fallum/frontend-lib/vite-config` (`baseViteConfig`) sowie das lokale `vite-lit-css-plugin.ts`, um `?inline`-CSS-Imports in Lit-Styles umzuwandeln.
+- **React-Frontend (`Galerie`):** Nutzt eine eigenständige `vite.config.ts` mit `@vitejs/plugin-react`, `@tailwindcss/vite` und dem React-Compiler-Preset und bindet die Custom Elements aus `@kc-fallum/components` direkt über JSX (`src/custom-elements.d.ts`) ein.
+- **UI-Komponenten-Dokumentation:** Alle wiederverwendbaren UI-Bausteine sind interaktiv im [Storyboard Components](https://kc-fallum.github.io/components/) (`@kc-fallum/components`) dokumentiert.
+
+---
+
+## Architektur- & Design-Regeln
+
+- [Schichtenmodell & Element-Aufbau](./regeln/schichtenmodell.md) — Komponenten-Ebenen (`Composites`, `Widgets`, `Pages`, `Services/Forms`) und Dateiaufteilung
+- [Datenfluss, Asynchrone Zustände & Direktiven](./regeln/datenfluss.md) — Clients, `@lit/task` / TanStack Query, `<skeleton-widget>`, `<error-widget>`, Rechte & Toasts
+- [CSS, Design-Tokens & Theming](./regeln/styling-und-tokens.md) — Separate `*.css?inline`-Dateien, `variables.css`-Tokens und dynamisches Runtime-Theming

@@ -1,0 +1,76 @@
+---
+title: Galerie (Alben, Bilder & Rechte)
+description: Alben, Bilder/Videos per Single-Table Inheritance, AlbumAccess-Rollen und Cover-Verwaltung
+sidebar_position: 2
+---
+
+import CodeBlock from '@theme/CodeBlock';
+import AlbumSource from '../../../../backend/backend-media/src/models/entities/album.entity.ts?raw';
+import PictureSource from '../../../../backend/backend-media/src/models/entities/picture.entity.ts?raw';
+import AccessSource from '../../../../backend/backend-media/src/models/entities/access.entity.ts?raw';
+
+# Galerie (Alben, Bilder & Rechte)
+
+## Zusammengehörige Komponenten
+
+- **Entities:** `src/models/entities/album.entity.ts`, `src/models/entities/picture.entity.ts`, `src/models/entities/access.entity.ts`
+- **Services:** `src/services/album.service.ts`, `src/services/picture.service.ts`, `src/services/storage.service.ts`
+- **Routen, DTOs & Validierung:** `src/routes/gallery.routes.ts`, `src/routes/picture.routes.ts`, `src/models/dto/gallery.dto.ts`, `src/models/schemas/gallery.validation.ts`
+
+---
+
+## Funktionsweise
+
+- **Alben & Zugriffsrollen (`AccessRole`):** Beim Anlegen eines Albums (`POST /gallery/albums`) erhält der Ersteller automatisch einen `AlbumAccess`-Eintrag mit `AccessRole.OWNER`. Weitere Rechte (`owner`, `editor`, `upload`, `viewer`) werden über `PUT /gallery/albums/:id/access` im Bulk gesetzt oder durch `role: null` entzogen; pro `(user, album)` prüft `AlbumService.setPermission` die Eindeutigkeit in der Service-Logik (kein Datenbank-`@Unique`). Vor dem Anlegen einer Berechtigung legt die Route fehlende Zielbenutzer über `userService.ensureUserExists` lokal an.
+- **Bilder & Videos (`Picture`):** `Picture` erbt über TypeORM Single-Table Inheritance (`@ChildEntity("picture")`) direkt von `Metadata` in derselben Tabelle `metadata`. Uploads über `/picture` prüfen das ALBUM-Limit (`20 MB`) und speichern die Datei ohne `sharp`-Nachbearbeitung unter `album/<albumId>/<mediaId><ext>`.
+- **Album-Cover & `thumbnail`-Feld:**
+  - Besitzt ein Album noch kein `thumbnail`, setzt `PictureService.upload` den `storagePath` des ersten hochgeladenen Mediums automatisch als `album.thumbnail`. Alternativ lässt sich ein Cover explizit über `POST /gallery/albums/:id/cover` (`setThumbnail`) wählen. `AlbumService` löst diesen Objektschlüssel bei Abfragen in eine 1-Std.-Presigned-URL auf (`AlbumDTO`).
+  - Bei `Picture` wird die Spalte `thumbnail` beim Upload nicht befüllt. Erst `PictureService.getAlbumPictures` (Standard `limit = 50`, `skip = 0`) reichert die Einträge bei `simple !== true` im Speicher dynamisch mit einer Presigned URL des eigenen `storagePath` im Feld `thumbnail` an.
+- **Löschverhalten (`AlbumService.delete`):** In PostgreSQL löschen `ON DELETE CASCADE` alle verknüpften `Picture`- und `AlbumAccess`-Datensätze mit dem Album. In MinIO ruft `AlbumService.delete` aktuell `storage.deleteFolder("gallery/<albumId>/")` auf, während `PictureService.upload` die Objekte unter dem Präfix `album/<albumId>/` ablegt.
+
+---
+
+## Entity `Album` (`album`)
+
+| Feld / Relation | Typ & Grenzen | Bedeutung & Begründung |
+|---|---|---|
+| `id`, `createdAt`, `updatedAt` | `BaseEntity` | UUID-Primärschlüssel und Änderungszeitstempel. |
+| `title` | `varchar(255)`, NOT NULL | Anzeigetitel des Fotoalbums. |
+| `description` | `text`, nullable | Optionale Beschreibung zum Album. |
+| `thumbnail` | `varchar(255)`, nullable | Objektschlüssel (`storagePath`) des Cover-Mediums in MinIO; wird bei Abruf in eine Presigned URL aufgelöst. |
+| `pictures` | `OneToMany` → `Picture` (`cascade: true`) | Alle im Album enthaltenen Bilder und Videos. |
+| `accesses` | `OneToMany` → `AlbumAccess` (`cascade: true`) | Alle für das Album hinterlegten Benutzerberechtigungen. |
+
+<CodeBlock language="typescript" title="backend/backend-media/src/models/entities/album.entity.ts">
+  {AlbumSource}
+</CodeBlock>
+
+---
+
+## Entity `Picture` (`@ChildEntity("picture")` in `metadata`)
+
+Erbt sämtliche Basisspalten (`id`, `createdAt`, `updatedAt`, `type`, `owner`, `name`, `contentType`, `mediaType`, `storagePath`, `fileSize`) von [`Metadata`](./dateien.mdx#entity-metadata-metadata).
+
+| Feld / Relation | Typ & Grenzen | Bedeutung & Begründung |
+|---|---|---|
+| `album` | `ManyToOne` → `Album` (`onDelete: "CASCADE"`, FK `albumId`) | Zugehöriges Album; ein gelöschtes Album entfernt alle zugehörigen Bild-Metadaten mit. |
+| `thumbnail` | `varchar(255)`, nullable | In der DB ungenutzte Optionalspalte; wird von `PictureService.getAlbumPictures` im Speicher dynamisch mit der Presigned URL von `storagePath` belegt (`simple !== true`). |
+
+<CodeBlock language="typescript" title="backend/backend-media/src/models/entities/picture.entity.ts">
+  {PictureSource}
+</CodeBlock>
+
+---
+
+## Entity `AlbumAccess` (`access`)
+
+| Feld / Relation | Typ & Grenzen | Bedeutung & Begründung |
+|---|---|---|
+| `id`, `createdAt`, `updatedAt` | `BaseEntity` | UUID-Primärschlüssel und Änderungszeitstempel. |
+| `user` | `ManyToOne` → `User` (`onDelete: "CASCADE"`, FK `userId`) | Berechtigter Benutzer aus dem lokalen Nutzer-Replikat. |
+| `album` | `ManyToOne` → `Album` (`onDelete: "CASCADE"`, FK `albumId`) | Ziel-Album der Berechtigung. |
+| `role` | `enum` (`AccessRole`, default `viewer`) | Zugewiesene Galerie-Rolle (`owner`, `editor`, `upload`, `viewer`). |
+
+<CodeBlock language="typescript" title="backend/backend-media/src/models/entities/access.entity.ts">
+  {AccessSource}
+</CodeBlock>

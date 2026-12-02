@@ -1,0 +1,45 @@
+---
+title: WebAuthn / Passkeys
+description: Passwortlose FIDO2-Authentifizierung über @simplewebauthn/server
+sidebar_position: 4
+---
+
+import CodeBlock from '@theme/CodeBlock';
+import WebAuthnSource from '../../../../backend/backend-auth/src/models/entities/webauthn-credential.entity.ts?raw';
+
+# WebAuthn / Passkeys
+
+## Zusammengehörige Komponenten
+
+- **Entity:** `src/models/entities/webauthn-credential.entity.ts`
+- **Service:** `src/services/webauthn.service.ts`
+- **Routen:** `src/routes/webauthn.routes.ts`
+
+---
+
+## Funktionsweise
+
+- **Relying-Party-Konfiguration:** Nutzt `@simplewebauthn/server` mit `rpName = "Kegelclub"`, `rpID = WEBAUTHN_RP_ID` und `expectedOrigin = SSO_BASE_URL || CLIENT_BASE_URL`.
+- **Passkey registrieren (angemeldet):** Generiert Registrierungs-Optionen (`authenticatorAttachment: "platform"`, `residentKey: "preferred"`, schließt bereits registrierte `excludeCredentials` aus), speichert die Challenge in `User.currentChallenge`, verifiziert die Client-Antwort und legt ein `WebAuthnCredential` an.
+- **Passkey-Login (öffentlich):** Lädt vorhandene Credentials zum angegebenen `username`, speichert die neue Challenge in `User.currentChallenge`, prüft die Signatur gegen `publicKey`, `counter` und `transports`, aktualisiert `counter`, leert die Challenge und setzt das `30-Tage`-Session-Cookie.
+- **Verwaltung:** Benutzer können ihre gespeicherten Passkeys einsehen und nach Eigentümerprüfung dauerhaft löschen.
+
+---
+
+## Entity `WebAuthnCredential` (`webauthn_credentials`)
+
+| Feld / Relation | Typ & Grenzen | Bedeutung & Begründung |
+|---|---|---|
+| `id`, `createdAt`, `updatedAt` | `BaseEntity` | UUID-Primärschlüssel und Änderungszeitstempel. |
+| `credentialId` | `varchar`, `UNIQUE`, NOT NULL | Eindeutige Base64URL-Kennung des Authentifikators. |
+| `publicKey` | `bytea` (`Buffer`), NOT NULL | Öffentlicher kryptografischer Schlüssel zur Signaturprüfung bei jedem Passkey-Login. |
+| `counter` | `bigint`, NOT NULL | Signaturzähler des Authentifikators; erkennt geklonte Schlüssel bei ausbleibender Erhöhung. |
+| `transports` | `varchar[]`, Default `[]` | Unterstützte Transportwege (`internal`, `usb`, `nfc`, `ble`, `hybrid`), damit der Browser direkt den passenden Authenticator anbietet. |
+| `backedUp` | `boolean`, Default `false` | Zeigt an, ob der Passkey durch den Anbieter synchronisiert/gesichert wird. |
+| `deviceType` | `varchar(32)`, Default `"singleDevice"` | Unterscheidet gerätegebundene (`singleDevice`) und synchronisierte (`multiDevice`) Passkeys. |
+| `aaguid` | `varchar`, nullable | Optionale Authenticator-Modellkennung. |
+| `user` | `ManyToOne` → `User` (`ON DELETE CASCADE`) | Bindet den Passkey fest an sein Benutzerkonto; wird beim Löschen des Nutzers automatisch entfernt. |
+
+<CodeBlock language="typescript" title="backend/backend-auth/src/models/entities/webauthn-credential.entity.ts">
+  {WebAuthnSource}
+</CodeBlock>

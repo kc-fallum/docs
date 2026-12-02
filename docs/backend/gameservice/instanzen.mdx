@@ -1,0 +1,82 @@
+---
+title: Instanzen, Docker & Steuerung
+description: Entities Instance und InstanceSettings, Dockerode-Lifecycle, Management Protocol vs. RCON, Beszel und Socket.IO
+sidebar_position: 2
+---
+
+import CodeBlock from '@theme/CodeBlock';
+import InstanceSource from '../../../../backend/backend-gameservice/src/models/entities/instance.entity.ts?raw';
+import InstanceSettingsSource from '../../../../backend/backend-gameservice/src/models/entities/instanceSettings.entity.ts?raw';
+
+# Instanzen, Docker & Steuerung
+
+## Zusammengehörige Komponenten
+
+- **Entities:** `src/models/entities/instance.entity.ts`, `src/models/entities/instanceSettings.entity.ts`
+- **Services:** `src/services/docker.service.ts`, `src/services/instance.service.ts`, `src/services/startup.service.ts`, `src/services/settings.service.ts`, `src/services/management.service.ts`, `src/services/rcon.service.ts`, `src/services/console.service.ts`, `src/services/seed.service.ts`
+- **Generatoren, Clients & Routen:** `src/services/generator/{java,bedrock,template}.config.ts`, `src/client/{beszel,modrinth,version}.client.ts`, `src/routes/{instance,settings}.routes.ts`, `config/socket.config.ts`
+
+---
+
+## Dockerode-Lifecycle (`DockerService`, `StartupService`)
+
+- **Container & Netzwerk:** Jede Instanz erhält einen Container `kc-gameserver-<instance.id>` im Netzwerk `kc-gameserver-net` mit dem Host-Mount `${SERVERS_BASE_DIR}/<id>:/data`.
+- **Ressourcen & Limits (`src/config/gameserver.config.ts`):**
+  - Maximal `2` gleichzeitig laufende Instanzen (`MAX_RUNNING_SERVERS`, gezählt über Status `läuft` / `startet`).
+  - `Memory` und `MemorySwap` sind auf `CONTAINER_MEMORY_LIMIT` (`10 GiB`, kein zusätzlicher Swap) gesetzt; ein CPU-Limit existiert nicht.
+  - `StorageOpt: { size: "20G" }` setzt einen Docker-Storage-Driver mit Projekt-Quota-Unterstützung voraus (z. B. `overlay2` auf XFS mit `pquota`).
+  - Jeder Container startet mit `CapAdd: ["NET_ADMIN", "NET_RAW"]`.
+- **Port-Schema:** Spielport (`25600 + portOffset`, `tcp` für Java / `udp` für Bedrock) auf allen Interfaces; RCON (`port + 1000`) und Management-Server (`port + 2000`) werden ausschließlich auf `127.0.0.1` gebunden.
+- **Images & Autopause:** Beim Start wird jeweils `itzg/minecraft-server` (Java) oder `itzg/minecraft-bedrock-server` (Bedrock) gepullt. Leerlauf-Pausierung läuft nicht über Node-Cronjobs, sondern direkt über `itzg`-Umgebungsvariablen (`ENABLE_AUTOPAUSE=true`, `AUTOPAUSE_TIMEOUT_EST=600`, `AUTOPAUSE_TIMEOUT_INIT=600`, `AUTOPAUSE_PERIOD=10`).
+- **Mods, Proxy & Weltkonfiguration:**
+  - `DockerService.configContainer()` bestückt `MODRINTH_PROJECTS` dynamisch mit `fabric-api`, `fabricproxy-lite`, optional `chunky`, `simple-voice-chat` sowie `geyser`/`floodgate` (nach Kompatibilitätsprüfung in `ModrinthClient`). Ist `VELOCITY_SECRET` gesetzt, wird `TYPE=VANILLA` still auf `PAPER` umgestellt.
+  - `StartupService.init()` generiert vor dem Start `server.properties`, `level.dat` (`prismarine-nbt`), Whitelist/Ops/Bans, Velocity-Forwarding (`paper-global.yml` / `FabricProxy-Lite.toml`), Floodgate `key.pem`, Voice-Chat-Konfiguration und Datapacks (`hardcore_ban.zip`, `disable_end.zip`). *(Hinweis zum Code-Stand: `BedrockConfigGenerator` wird in `startup.service.ts` zwar instanziiert, aber nicht an `generator` zugewiesen — aktuell läuft stets `JavaConfigGenerator`.)*
+
+---
+
+## Live-Steuerung: Management Protocol vs. RCON (`SettingsService`)
+
+- **Protokoll-Auswahl:** Ist `instance.isJava` wahr und die Version `>= 1.21.9` (oder `"latest"`), nutzt `SettingsService` für Live-Änderungen das **Minecraft Management Protocol**; bei älteren Java-Versionen oder Bedrock greift **RCON**.
+- **Minecraft Management Protocol (`src/services/management.service.ts`):** Baut pro Aufruf eine kurzlebige WebSocket-Verbindung (`ws://<containerName>:<managementPort>`, `5 s` Timeout, TLS deaktiviert) mit `Authorization: Bearer <40-Zeichen-SHA256>` auf und sendet JSON-RPC-2.0-Anfragen (`minecraft:serversettings/*`, `minecraft:gamerules/*`, `minecraft:allowlist/*`, `minecraft:operators/*`, `minecraft:bans/*`, `minecraft:server/*`). *(Hinweis: `SettingsService.updateOperators` vergibt bei aktivem Management Protocol OP-Rechte auch dann, wenn `cheats.enabled === false`.)*
+- **RCON (`src/services/rcon.service.ts`):** Nutzt `rcon-client` (Timeout `3 s`) für Java `< 1.21.9`, Bedrock sowie universell für `worldborder`, `save-all` vor Container-Stopps, `chunky`-Vorgenerierung, `reload` nach Datapack-Wechseln und manuelle Konsolenbefehle (`POST /instance/:id/console`). Das RCON-/Management-Passwort wird deterministisch aus `sha256(instanceId + GAMESERVER_RCON_SECRET).slice(0, 40)` gebildet.
+
+---
+
+## Monitoring, Beszel & Socket.IO (`DockerService`, `ConsoleService`, `config/socket.config.ts`)
+
+- **3-Sekunden-Überwachung (`startMonitoring`):** Prüft laufende/startende Container, erkennt unerwartete Stopps, pingt startende Server (`minecraft-server-util`), publiziert beim ersten erfolgreichen Ping `gameserver.started`, stößt einmalig Chunky-Vorgenerierung (Marker `.chunky-pregenerated`) an und speist aktive Socket.IO-Abonnenten.
+- **Metriken (`GET /:id/stats` & `GET /:id/stats/history`):** Kombiniert `container.stats({ stream: false })`, lokale Verzeichnisgröße (60 s Cache) und Minecraft-Server-Ping. Wenn `BeszelClient` (`container_stats` über PocketBase) erreichbar ist, überschreiben Beszels CPU- und RAM-Werte die lokalen Docker-Werte; die History lädt die letzten 20 Einträge aus Beszel.
+- **Konsole & Echtzeit-Events:** `ConsoleService` bereinigt Docker-Logs (`tail 1000` bzw. Fallback `logs/latest.log`) von VT-Steuerzeichen und streamt neue Zeilen in die Socket.IO-Räume `console:<id>` (`GAMESERVER_CONSOLE`) bzw. `stats:<id>` (`GAMESERVER_STATS`). *(Hinweis: `socket.config.ts` prüft beim `subscribe` nur `instance:view` ohne `InstanceSettings`, sodass authentifizierte Benutzer beliebige Instanz-Räume abonnieren können. Außerdem generiert `SeedService.findSeed` aktuell nur Zufalls-Seeds ohne echte Biom-/Struktursuche.)*
+
+---
+
+## Entity `Instance` (`instance`)
+
+Erbt UUID (`id`), `createdAt` und `updatedAt` von `BaseEntity`. Aus `portOffset` leitet die Klasse den Spielport (`DEFAULT_LOBBY_PORT + portOffset`), RCON (`port + 1000`), Management (`port + 2000`) sowie den Containernamen `kc-gameserver-<id>` ab.
+
+| Feld / Relation | Typ & Grenzen | Bedeutung & Begründung |
+|---|---|---|
+| `name` | `varchar`, NOT NULL | Anzeigename der Server-Instanz (zugleich Standard-MOTD). |
+| `application` | `varchar` (`ApplicationType`), NOT NULL | Server-Typ (`"java"` oder `"bedrock"`). |
+| `status` | `varchar` (`InstanceStatus`), NOT NULL | Laufzeitstatus (`"läuft"`, `"startet"`, `"gestoppt"`, `"stoppen"`, `"warnung"`, `"fehler"`). |
+| `version` | `varchar`, NOT NULL | Zielversion (z. B. `"1.21.11"` oder `"latest"`). |
+| `portOffset` | `int`, `generated: "increment"`, NOT NULL | Automatisch inkrementierter Offset für eindeutige Spiel-, RCON- und Management-Ports. |
+| `settings` | `OneToOne` → `InstanceSettings` (`cascade: true`) | Inverse 1:1-Verknüpfung zu den Instanz-Einstellungen. |
+
+<CodeBlock language="typescript" title="backend/backend-gameservice/src/models/entities/instance.entity.ts">
+  {InstanceSource}
+</CodeBlock>
+
+---
+
+## Entity `InstanceSettings` (`instance_settings`)
+
+| Feld / Relation | Typ & Grenzen | Bedeutung & Begründung |
+|---|---|---|
+| `id`, `createdAt`, `updatedAt` | `BaseEntity` | UUID-Primärschlüssel und Änderungszeitstempel. |
+| `settings` | `jsonb`, NOT NULL | Vollständiges `@kc-fallum/shared`-`InstanceSettings`-Objekt (Setup, Spielregeln, Rechte, Backups, Erweiterungen). *(Hinweis: `simulationDistance` wird beim Erstellen/Speichern auf `Math.round(viewDistance * 0.75)` normiert.)* |
+| `instance` | `OneToOne` → `Instance` (`@JoinColumn()`) | Besitzende Seite der 1:1-Beziehung (`instanceId`). |
+
+<CodeBlock language="typescript" title="backend/backend-gameservice/src/models/entities/instanceSettings.entity.ts">
+  {InstanceSettingsSource}
+</CodeBlock>

@@ -1,0 +1,42 @@
+---
+title: Spieler (Replikat)
+description: Lokales Soft-Delete-Replikat der Spieler-Stammdaten aus backend-auth
+sidebar_position: 6
+---
+
+import CodeBlock from '@theme/CodeBlock';
+import SpielerSource from '../../../../backend/backend-core/src/models/entities/spieler.entity.ts?raw';
+
+# Spieler (Replikat)
+
+## Zusammengehörige Komponenten
+
+- **Entity:** `src/models/entities/spieler.entity.ts`
+- **Service:** `src/services/spieler.service.ts`
+- **Event-Sync:** `src/consumers/core.consumer.ts`
+
+---
+
+## Warum ein lokales Replikat?
+
+Die führenden Benutzer- und Spieler-Stammdaten liegen in `backend-auth`. Damit `backend-core` Termine, Strafen, Beiträge und Kassen-SQL-Joins lokal und ohne ständige HTTP-Abfragen über Service-Grenzen hinweg ausführen kann, hält es eine lokale Kopie der `Spieler`-Tabelle.
+
+`backend-core` bietet keine eigenen öffentlichen Schreib-Routen für Spieler – Änderungen treffen ausschließlich asynchron über RabbitMQ (`profil.created`, `profil.updated`, `profil.deleted`) ein.
+
+---
+
+## Entity `Spieler`
+
+| Feld / Relation | Typ & Grenzen | Bedeutung & Begründung |
+|---|---|---|
+| `id`, `createdAt`, `updatedAt` | `BaseEntity` | Identische UUID wie in `backend-auth`, damit Events direkt zugeordnet werden können. |
+| `vorname`, `nachname` | `varchar`, NOT NULL | Namensfelder für Anwesenheitslisten, Kassenberichte und Google-Sheets-Zuordnung (Getter `name` kombiniert beide). |
+| `rang` | `varchar`, NOT NULL (`Rang`) | Vereinsstatus (`"Besucher"`, `"Gast"`, `"Mitglied"`) — steuert u. a. die Sichtbarkeit in `corePermissions` (Gäste sehen nur eigene Strafen/besuchte Termine und sind bei `GET /beitrag` gesperrt). |
+| `active` | `boolean`, NOT NULL | Steuert, ob der Spieler beim Erstellen neuer Termine automatisch auf `anwesend: true` gesetzt wird. |
+| `membership` | `boolean`, NOT NULL | Kennzeichnet beitragspflichtige Mitglieder. |
+| `registrierungscode`, `avatar` | `varchar`, nullable | Optionale Metadaten zur Konto-Verknüpfung bzw. Avatar-Referenz. |
+| `deletedAt` | `DeleteDateColumn`, nullable | **Soft-Delete ist zwingend:** Beim Löschen (`profil.deleted`) bleibt der Datensatz erhalten und wird in historischen Strafen-, Beitrags- und Terminlisten weiterhin mit `deleted: true` aufgelöst. |
+
+<CodeBlock language="typescript" title="backend/backend-core/src/models/entities/spieler.entity.ts">
+  {SpielerSource}
+</CodeBlock>
