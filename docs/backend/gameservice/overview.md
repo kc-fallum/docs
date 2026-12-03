@@ -40,8 +40,8 @@ sidebar_position: 1
 
 | Routing-Key | Verarbeitung |
 |---|---|
-| `user.created` | Legt lokalen `User` und ein leeres `Profile` an (`profil.created`) und ruft `instanceService.refreshAccess()` auf. |
-| `user.updated` | Aktualisiert lokalen `User`; ändert sich `role` oder `spieler.rang`, synchronisiert `refreshAccess()` die Instanz-Zugriffe. |
+| `user.created` | Legt lokalen `User` und ein leeres `Profile` an (`profil.created`) und ruft `instanceService.setAccess()` auf. |
+| `user.updated` | Aktualisiert lokalen `User`; ändert sich `role` oder `spieler.rang`, synchronisiert `setAccess()` die Instanz-Zugriffe. |
 | `user.deleted` | Löscht lokalen `User` und `Profile` (`profil.deleted`). |
 
 ---

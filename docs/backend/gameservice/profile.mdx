@@ -24,7 +24,7 @@ import UserSource from '../../../../backend/backend-gameservice/src/models/model
   - **Java UUID ↔ Username:** `playerdb.co/api/player/minecraft/<id>`
   - **Bedrock XUID ↔ Gamertag:** `api.geysermc.org/v2/xbox/xuid/<gamertag>` bzw. `/gamertag/<xuid>`
   - **Skins & Avatare:** `crafthead.net/(body|avatar|cube|bust)/<id>/<size>` (Fallback `"steve"`)
-- **Whitelist- & Rechte-Abgleich:** Nach jeder Aktualisierung eines Profils veröffentlicht `ProfileService.linkAccount` das Event `profil.updated` am Message Broker (für den `WhitelistService` des Velocity-Proxys) und ruft `instanceService.refreshAccess()` auf, damit laufende bzw. konfigurierte Server Whitelist, Ops und Bans aktualisieren.
+- **Whitelist- & Rechte-Abgleich:** Nach jeder Aktualisierung eines Profils veröffentlicht `ProfileService.linkAccount` das Event `profil.updated` am Message Broker (für den `WhitelistService` des Velocity-Proxys) und ruft `instanceService.setAccess()` auf, damit laufende bzw. konfigurierte Server Whitelist, Ops und Bans aktualisieren.
 - **Lokale Nutzer-Projektion (`User`):** Spiegelt `role`, `emailVerified` und eingebettete `spieler`-Daten (`id`, `name`, `rang`) aus `backend-auth` über `user.created`, `user.updated` und `user.deleted` sowie bei Bedarf on-demand über `ensureUserExists` auf `/profile/me` und `/profile/link`. *(Hinweis: In `UserService` wird bei `user.deleted` zuerst `userDAO.delete(data.id)` vor `profileService.delete(data.id)` ausgeführt, obwohl `Profile.user` ohne `onDelete: "CASCADE"` auf `userId` verweist.)*
 
 ---
