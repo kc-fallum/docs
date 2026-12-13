@@ -6,7 +6,7 @@ sidebar_position: 2
 
 # Docker-Daten & Speicher
 
-Die Datenhaltungs- und Messaging-Container laufen innerhalb von `cloudflare_net` in `docker-compose.prod.yml` und trennen relationale Daten, Cache, Event-Queue und Objektspeicher sauber voneinander.
+Die Datenhaltungs- und Messaging-Container laufen getrennt in den Docker-Netzwerken `edge_net`, `backend_net`, `db_net` (`internal: true`) und `gameserver-net` in `docker-compose.prod.yml` und trennen relationale Daten, Cache, Event-Queue und Objektspeicher sauber voneinander.
 
 ## PostgreSQL 16 & Backups
 
@@ -14,7 +14,7 @@ Die Datenhaltungs- und Messaging-Container laufen innerhalb von `cloudflare_net`
 
 - **Image:** `postgres:16-alpine`
 - **Volume:** `postgres_data:/var/lib/postgresql/data`
-- **Port:** `5432:5432`
+- **Port:** `${DEPLOY_TAILSCALE_IP:-127.0.0.1}:5432:5432`
 - **Initialisierung (`db-boot` / `kcfallum-db-boot`):** Einmaliger Start-Container (`restart: "no"`), der `scripts/boot-databases.sh` ausführt und sicherstellt, dass fünf getrennte Datenbanken existieren:
   - `auth` → `auth-service`
   - `kegelclub` → `core-service` und `gameserver-service`

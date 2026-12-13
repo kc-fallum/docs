@@ -1,64 +1,97 @@
 ---
 title: Einrichtung & Start
-description: Root-Repository klonen, PAT konfigurieren, Secrets über Infisical laden und Container mit Docker Compose starten
+description: Infisical Machine Identity einrichten, Root-Repository klonen, Docker-Registry anmelden und Container starten
 sidebar_position: 2
 ---
 
 # Einrichtung & Start
 
-## 1. Root-Repository ohne Submodules klonen
-
-Für den Betrieb und das Starten der Container-Landschaft werden **keine Submodules** benötigt – sämtliche Services laufen als fertige Container-Images aus `ghcr.io/kc-fallum/*`.
-
-```bash
-git clone --no-recurse-submodules https://github.com/kc-fallum/root.git /opt/deployment/kcfallum
-cd /opt/deployment/kcfallum
-```
-
-*(Für lokale Entwicklung an einzelnen Services lassen sich bei Bedarf gezielt einzelne Submodules nachladen: `git submodule update --init <pfad>`.)*
+Im produktiven Betrieb gibt es **keine Klartext-`.env`-Dateien** auf der Festplatte. Sämtliche Anwendungs-Secrets – inklusive `GITHUB_TOKEN` zum Klonen des privaten Root-Repositories und für `ghcr.io` – kommen direkt aus **Infisical**. Deshalb wird Infisical auf einem neuen Server **als erster Schritt** eingerichtet, noch vor `git clone` und `docker login`.
 
 ---
 
-## 2. GitHub PAT einstellen
+## 1. Infisical-Zugriff einrichten
 
-Für den Bezug der privaten Container-Images (`ghcr.io`) und der geteilten npm-Pakete (`@kc-fallum/*`) wird ein GitHub Personal Access Token (PAT) mit dem Scope `read:packages` benötigt.
+### Server (`deploy` / `fallback`) – Machine Identity via `systemd-creds`
 
-**Docker Registry Login (`ghcr.io`):**
+Auf Servern wird **nicht** interaktiv im Browser angemeldet, sondern über eine eigene **Machine Identity** (`Universal Auth`: `server-deploy-prod` auf `deploy`, `server-fallback-prod` auf `fallback`, Rolle `Viewer`).
+
+> [!IMPORTANT]
+> `infisical login --method=universal-auth` speichert **keine** dauerhafte Sitzung auf der Festplatte, sondern gibt ein kurzlebiges Access-Token aus (`--silent --plain`). Um das sogenannte **Secret Zero** (`Client ID` & `Client Secret`) dennoch nicht als Klartext-`.env`-Datei auf der Platte abzulegen, verschlüsselt **systemd** (`systemd-creds`, auf Debian 12/13 nativ enthalten) die Zugangsdaten mit dem Host-Schlüssel bzw. TPM2. Systemd entschlüsselt sie zur Laufzeit ausschließlich in den Arbeitsspeicher (`$CREDENTIALS_DIRECTORY` im `tmpfs`) der jeweiligen Service-Unit.
+
+Einmalig als `root` (oder mit `sudo`) die Zugangsdaten der Machine Identity verschlüsselt ablegen:
 
 ```bash
-echo "<DEIN_GITHUB_PAT>" | docker login ghcr.io -u <GITHUB_USER> --password-stdin
+sudo mkdir -p /etc/credstore.encrypted
+sudo chmod 700 /etc/credstore.encrypted
+
+printf '%s' '<INFISICAL_CLIENT_ID>' | sudo systemd-creds encrypt --name=infisical-client-id - /etc/credstore.encrypted/infisical-client-id.cred
+printf '%s' '<INFISICAL_CLIENT_SECRET>' | sudo systemd-creds encrypt --name=infisical-client-secret - /etc/credstore.encrypted/infisical-client-secret.cred
 ```
 
-**Für lokale Code-Entwicklung (`~/.npmrc`):**
+> [!TIP]
+> Für die einmalige Ersteinrichtung in der aktuellen Shell (Schritte 2 & 3) lässt sich das kurzlebige Token direkt im RAM der aktuellen Shell erzeugen – ohne eine Datei anzulegen:
+>
+> ```bash
+> read -r -p "Client ID: " INFISICAL_UNIVERSAL_AUTH_CLIENT_ID
+> read -r -s -p "Client Secret: " INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET; echo
+> export INFISICAL_UNIVERSAL_AUTH_CLIENT_ID INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET
+> export INFISICAL_TOKEN=$(infisical login --method=universal-auth --silent --plain)
+> unset INFISICAL_UNIVERSAL_AUTH_CLIENT_ID INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET
+> ```
+>
+> Nach dem Ausloggen aus der Shell ist das Token automatisch aus dem Speicher verschwunden.
+
+### Lokal (Entwicklungsrechner)
+
+Auf dem eigenen Entwickler-PC genügt der interaktive Login im Browser:
+
+```bash
+infisical login
+```
+
+---
+
+## 2. Root-Repository ohne Submodules klonen & Docker Login (`ghcr.io`)
+
+Für den Server-Betrieb werden **keine Submodules** benötigt – sämtliche Services laufen als fertige Container-Images aus `ghcr.io/kc-fallum/*`.
+
+Da `.infisical.yaml` vor dem Klonen noch nicht lokal liegt, muss beim ersten Aufruf die `--projectId` (`2149aa82-4f00-4284-a477-b52e6d0534e9`) explizit angegeben werden. Nutze `--path=/` auf `deploy` bzw. `--path=/fallback` auf `fallback`:
+
+```bash
+# Auf deploy: INFISICAL_PATH="/"   |   Auf fallback: INFISICAL_PATH="/fallback"
+INFISICAL_PATH="/"
+
+# 1. Privates Root-Repository ohne Submodules über GITHUB_TOKEN aus Infisical klonen
+infisical run --env=prod --path="$INFISICAL_PATH" --projectId=2149aa82-4f00-4284-a477-b52e6d0534e9 -- \
+  sh -c 'git clone --no-recurse-submodules "https://x-access-token:${GITHUB_TOKEN}@github.com/kc-fallum/root.git" /opt/deployment/kcfallum'
+
+# 2. Docker-Registry-Login bei ghcr.io direkt über Infisical
+infisical run --env=prod --path="$INFISICAL_PATH" --projectId=2149aa82-4f00-4284-a477-b52e6d0534e9 -- \
+  sh -c 'echo "$GITHUB_TOKEN" | docker login ghcr.io -u token --password-stdin'
+
+cd /opt/deployment/kcfallum
+```
+
+> [!NOTE]
+> Um `GITHUB_TOKEN` nicht dauerhaft im Klartext in `.git/config` zu hinterlassen, nach dem Klonen die Remote-URL auf HTTPS ohne eingebettetes Token zurücksetzen (`git remote set-url origin https://github.com/kc-fallum/root.git`). Der `kcfallum.service` authentifiziert `git pull` später ebenfalls kurzzeitig per Infisical im RAM.
+
+### Für lokale Code-Entwicklung (`~/.npmrc` & Submodules)
+
+Für die lokale Entwicklung an den Repositories oder geteilten npm-Paketen (`@kc-fallum/*`) wird ein persönlicher GitHub PAT mit `read:packages` benötigt:
 
 ```ini
 @kc-fallum:registry=https://npm.pkg.github.com
 //npm.pkg.github.com/:_authToken=<DEIN_GITHUB_PAT>
 ```
 
-Hinterlege das Token zusätzlich als `GITHUB_TOKEN` in Infisical (`/`), damit automatische Pulls auf dem Server funktionieren.
+Einzelne Submodules lassen sich bei Bedarf gezielt nachladen: `git submodule update --init <pfad>`.
 
 ---
 
-## 3. Secrets über Infisical importieren und vergeben
+## 3. Secrets im Infisical Dashboard verwalten (bei neuem Environment)
 
-Im produktiven Betrieb gibt es **keine `.env`-Dateien** auf der Festplatte. Alle Secrets werden zentral in Infisical verwaltet und beim Start über `infisical run` direkt in das Prozess-Environment geladen.
-
-### Anmelden
-
-- **Lokal (interaktiv):**
-  ```bash
-  infisical login
-  ```
-- **Server (Machine Identity via Universal Auth):**
-  ```bash
-  su - kcfallum -c "infisical login --method=universal-auth"
-  ```
-  *(Fragt interaktiv nach `Client ID` und `Client Secret`.)*
-
-### Example-Env importieren und Secrets vergeben
-
-Das Root-Repository enthält bereits die Projektverknüpfung `.infisical.yaml` (`project-id: 2149aa82-4f00-4284-a477-b52e6d0534e9`) sowie die Vorlage `.env.example`.
+Das Root-Repository enthält die Projektverknüpfung `.infisical.yaml` (`project-id: 2149aa82-4f00-4284-a477-b52e6d0534e9`) sowie die Vorlage `.env.example`.
 
 1. Bei einem neuen Projekt oder Environment im [Infisical Dashboard](https://app.infisical.com/organizations/d1a81b4c-8493-4263-8793-5cfb53d43df7/projects/secret-management/2149aa82-4f00-4284-a477-b52e6d0534e9/overview) die Datei `.env.example` importieren.
 2. Alle leeren Pflicht-Secrets im jeweiligen Environment (`dev`, `staging`, `prod`) vergeben – u. a. `GITHUB_TOKEN`, `JWT_SECRET`, `SERVICE_SECRET`, `DB_PASSWORD`, `MINIO_ROOT_PASSWORD`, `CLOUDFLARE_TUNNEL_TOKEN` sowie die Google-, SMTP-/IMAP-, VAPID- und Gameserver-Secrets.
@@ -68,6 +101,8 @@ Das Root-Repository enthält bereits die Projektverknüpfung `.infisical.yaml` (
 ## 4. Über Docker Compose starten
 
 ### Produktion (`docker-compose.prod.yml`)
+
+Für den dauerhaften Server-Betrieb erfolgt der Start über den Systemd-Service (`kcfallum.service`, siehe [Deployment (Primary Server)](./deployment.md) bzw. [Fallback Server (Standby)](./fallback.md)). Für einen manuellen Testlauf in der aktuellen Shell (mit gesetztem `$INFISICAL_TOKEN`):
 
 ```bash
 infisical run --env=prod -- docker compose -f docker-compose.prod.yml pull

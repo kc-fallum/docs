@@ -1,20 +1,35 @@
 ---
-title: Fallback Server (Standby)
-description: Optionaler Hot-Standby-Betrieb mit docker-compose.fallback.yml, PostgreSQL-Replikation und Auto-Promote
+title: Fallback Server (Active-Active)
+description: Stateless Active-Active-Betrieb mit docker-compose.fallback.yml, Neon PostgreSQL, Upstash Redis, Cloudflare R2 und Tunnel-Replica
 sidebar_position: 4
 ---
 
-# Fallback Server (Standby)
+# Fallback Server (Active-Active)
 
-> [!NOTE]
-> Produktiv läuft die Umgebung aktuell als Single-Node auf dem Heimserver `deploy` (kein aktiver `fallback`-Node im Tailnet, Cloudflare Load Balancing ist derzeit nicht aktiviert). Diese Anleitung dokumentiert den im Repository (`docker-compose.fallback.yml`, `scripts/auto-promote.sh`) vorbereiteten Hot-Standby-Betrieb.
+`deploy` und `fallback` betreiben die Kern-Vereinsdienste im **stateless Active-Active-Modus**:
+
+- **Gemeinsamer Zustand in der EU-Cloud:** PostgreSQL läuft auf **Neon** (`eu-central-1` Frankfurt, `DB_SSL=true`), der Cache auf **Upstash Redis** (`eu-central-1` Frankfurt, `rediss://`) und die Vereins-Medien (`kcfallum-media`) in **Cloudflare R2** (EU-Jurisdiktion, privat, `S3_REGION=auto`).
+- **Echtes Active-Active-Failover (0 s Downtime):** Beide Server starten `cloudflared` gleichzeitig mit demselben `CLOUDFLARE_TUNNEL_TOKEN` (`kcfallum_PROD`). Fällt ein Server aus, leitet Cloudflare Anfragen automatisch und unterbrechungsfrei an den anderen weiter – **ohne** Datenbank-Replikation, **ohne** `auto-promote`, **ohne** Split-Brain und **ohne** manuelles Failback.
+- **Lokale Dienste nur auf `deploy`:** Minecraft-Cluster, `gameserver-service`, `beszel`-Hub und lokales MinIO (ausschließlich für Minecraft-Restic-Backups) laufen nur auf `deploy` und werden über den separaten Tunnel `kcfallum_HOME` (`game.kcfallum.de`, `status.kcfallum.de`) ausgeliefert.
 
 Die gemeinsamen Grundlagen müssen vorab abgeschlossen sein:
 
-- [Voraussetzungen & Basis-Setup](./voraussetzungen.md) (Hostname `fallback`)
-- [Einrichtung & Start](./ablauf.md) (Root-Repo ohne Submodules, PAT, Infisical)
+- [Voraussetzungen & Basis-Setup](./voraussetzungen.md) (Hostname `fallback`, eigener One-Time Tailscale Auth-Key)
+- [Einrichtung & Start](./ablauf.md) (`systemd-creds` für `server-fallback-prod`, Root-Repo ohne Submodules mit `--path=/fallback`, Docker Login)
 
-`docker-compose.fallback.yml` betreibt ausschließlich die Kern-Vereinsdienste (ohne Minecraft-Cluster, Gameserver-Frontend, Beszel und `postgres-backup`).
+---
+
+## Infisical-Zugriff für den Fallback-Server (`/fallback`)
+
+Der Fallback-Server nutzt eine eigene Infisical Machine Identity (**`server-fallback-prod`**, `Universal Auth`, Rolle `Viewer`), deren Zugangsdaten verschlüsselt via `systemd-creds` in `/etc/credstore.encrypted/` liegen (keine Klartext-`.env`-Datei auf dem Server).
+
+1. Im Infisical-Projekt `kcfallum` (`Production`) den Ordner `/fallback` anlegen und per **Secret Import** die benötigten Kern-Ordner verknüpfen (`/auth`, `/core`, `/database`, `/email`, `/gateway`, `/google`, `/media`, `/public`, `/security`, `/service`, `/setting`, `/storage`, `/transaction`).
+2. Direkt in `/fallback` hinterlegen bzw. überschreiben:
+   - `CLOUDFLARE_TUNNEL_TOKEN` (Token des gemeinsamen Tunnels `kcfallum_PROD`)
+   - `ENABLE_CRON=false` (verhindert doppelte stündliche/tägliche Cron-Events neben `deploy`)
+   - `BESZEL_AGENT_KEY` und `BESZEL_AGENT_TOKEN` (für das Monitoring in `https://status.kcfallum.de/`)
+   - `GITHUB_TOKEN` (eigener `read:packages`-PAT für `fallback`)
+3. Alle Start- und Pull-Befehle nutzen `--env=prod --path=/fallback`.
 
 ---
 
@@ -34,18 +49,20 @@ RemainAfterExit=yes
 WorkingDirectory=/opt/deployment/kcfallum
 User=kcfallum
 Group=kcfallum
+LoadCredentialEncrypted=infisical-client-id:/etc/credstore.encrypted/infisical-client-id.cred
+LoadCredentialEncrypted=infisical-client-secret:/etc/credstore.encrypted/infisical-client-secret.cred
 
-# 1. Neuesten Stand aus Git holen (ohne Submodule)
-ExecStartPre=/usr/bin/git -C /opt/deployment/kcfallum pull origin main
-
-# 2. Login bei ghcr.io mit Token aus Infisical
-ExecStartPre=/usr/bin/infisical run --env=prod -- sh -c 'echo "$GITHUB_TOKEN" | /usr/bin/docker login ghcr.io -u kcfallum --password-stdin'
-
-# 3. Fallback-Images pullen
-ExecStartPre=/usr/bin/infisical run --env=prod -- /usr/bin/docker compose -f docker-compose.fallback.yml pull
-
-# 4. Container-Stack starten (Secrets nur im RAM)
-ExecStart=/usr/bin/infisical run --env=prod -- /usr/bin/docker compose -f docker-compose.fallback.yml up -d
+ExecStart=/bin/sh -eu -c '\
+  export INFISICAL_UNIVERSAL_AUTH_CLIENT_ID="$(cat "$CREDENTIALS_DIRECTORY/infisical-client-id")"; \
+  export INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET="$(cat "$CREDENTIALS_DIRECTORY/infisical-client-secret")"; \
+  export INFISICAL_TOKEN="$(/usr/bin/infisical login --method=universal-auth --silent --plain)"; \
+  unset INFISICAL_UNIVERSAL_AUTH_CLIENT_ID INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET; \
+  /usr/bin/infisical run --env=prod --path=/fallback -- /bin/sh -eu -c '\'' \
+    /usr/bin/git -C /opt/deployment/kcfallum -c http.extraheader="Authorization: Basic $(printf "x-access-token:%s" "$GITHUB_TOKEN" | base64 -w0)" pull origin main; \
+    printf "%s" "$GITHUB_TOKEN" | /usr/bin/docker login ghcr.io -u token --password-stdin; \
+    /usr/bin/docker compose -f docker-compose.fallback.yml pull; \
+    /usr/bin/docker compose -f docker-compose.fallback.yml up -d \
+  '\'''
 
 ExecStop=/usr/bin/docker compose -f docker-compose.fallback.yml down
 
@@ -60,70 +77,55 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now kcfallum.service
 ```
 
-Um neue Images täglich um `04:00` Uhr vorab zu laden (genug Puffer für ein Rollback auf dem Primary), einen Cronjob einrichten:
+### Nächtliches Image-Update per Systemd-Timer
 
-```bash
-(crontab -u kcfallum -l 2>/dev/null; echo "0 4 * * * cd /opt/deployment/kcfallum && git pull origin main && infisical run --env=prod -- docker compose -f docker-compose.fallback.yml pull") | crontab -u kcfallum -
-```
+Da `cron` keinen Zugriff auf `LoadCredentialEncrypted=` hat, erfolgt das nächtliche Image-Update um `04:00` Uhr über ein Systemd-Unit-Paar:
 
----
-
-## Initialer Datenbank-Klon & Standby-Prüfung
-
-Voraussetzung: Auf `deploy` sind Port `5432` über `tailscale0` und die Rolle `replicator` eingerichtet (siehe [Deployment (Primary Server)](./deployment.md#vorbereitung-für-optionalen-fallback-anschluss)).
-
-1. Initialen Standby-Klon über Tailscale auf `fallback` ziehen:
-   ```bash
-   su - kcfallum -c "infisical run --env=prod -- sh -c 'docker run --rm -e PGPASSWORD=\$REPLICATION_PASSWORD -v kcfallum_postgres_data:/var/lib/postgresql/data postgres:16-alpine pg_basebackup -h deploy -p 5432 -U replicator -D /var/lib/postgresql/data -Fp -Xs -P -R'"
-   ```
-2. Standby-Modus prüfen (muss `t` für `true` liefern):
-   ```bash
-   docker exec -it kcfallum-db psql -U kegelclub_user -d postgres -c "SELECT pg_is_in_recovery();"
-   ```
-
----
-
-## Cloudflare Failover
-
-- **Separater Tunnel:** In Cloudflare Zero Trust einen Tunnel `kcfallum-tunnel-fallback` anlegen und dessen Token in Infisical als `CLOUDFLARE_FALLBACK_TUNNEL_TOKEN` hinterlegen.
-- **Load Balancer:** Pool 1 (`kcfallum_PROD`, Priority 1) und Pool 2 (`kcfallum-tunnel-fallback`, Priority 2) anlegen sowie Healthcheck auf `GET https://api.kcfallum.de/health` (`15 s` Intervall, `4` Fehlversuche → Umschaltung nach `60 s`).
-
----
-
-## Automatisches & manuelles Failover (`auto-promote`)
-
-Das Skript `scripts/auto-promote.sh` überwacht `deploy` alle `15 s` über Tailscale (`tailscale ping` bzw. Port `5432`). Nach `6` Fehlversuchen (`90 s`) schaltet es PostgreSQL auf `fallback` automatisch von Read-Only-Standby auf Read-Write.
-
-1. Skript ausführbar machen:
-   ```bash
-   sudo chmod +x /opt/deployment/kcfallum/scripts/auto-promote.sh
-   sudo chown kcfallum:kcfallum /opt/deployment/kcfallum/scripts/auto-promote.sh
-   ```
-2. Systemd-Dienst `/etc/systemd/system/kcfallum-auto-promote.service` anlegen:
+1. `/etc/systemd/system/kcfallum-pull.service`:
    ```ini
    [Unit]
-   Description=kcfallum Automated Database Failover Promotion
-   After=kcfallum.service tailscaled.service docker.service
-   Requires=kcfallum.service
+   Description=kcfallum Fallback Nightly Image Update via Infisical
+   After=docker.service network-online.target
 
    [Service]
-   Type=simple
-   User=root
-   Restart=on-failure
-   RestartSec=10
-   ExecStart=/opt/deployment/kcfallum/scripts/auto-promote.sh
+   Type=oneshot
+   WorkingDirectory=/opt/deployment/kcfallum
+   User=kcfallum
+   Group=kcfallum
+   LoadCredentialEncrypted=infisical-client-id:/etc/credstore.encrypted/infisical-client-id.cred
+   LoadCredentialEncrypted=infisical-client-secret:/etc/credstore.encrypted/infisical-client-secret.cred
+   ExecStart=/bin/sh -eu -c '\
+     export INFISICAL_UNIVERSAL_AUTH_CLIENT_ID="$(cat "$CREDENTIALS_DIRECTORY/infisical-client-id")"; \
+     export INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET="$(cat "$CREDENTIALS_DIRECTORY/infisical-client-secret")"; \
+     export INFISICAL_TOKEN="$(/usr/bin/infisical login --method=universal-auth --silent --plain)"; \
+     unset INFISICAL_UNIVERSAL_AUTH_CLIENT_ID INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET; \
+     /usr/bin/infisical run --env=prod --path=/fallback -- /bin/sh -eu -c '\'' \
+       /usr/bin/git -C /opt/deployment/kcfallum -c http.extraheader="Authorization: Basic $(printf "x-access-token:%s" "$GITHUB_TOKEN" | base64 -w0)" pull origin main; \
+       printf "%s" "$GITHUB_TOKEN" | /usr/bin/docker login ghcr.io -u token --password-stdin; \
+       /usr/bin/docker compose -f docker-compose.fallback.yml pull; \
+       /usr/bin/docker compose -f docker-compose.fallback.yml up -d \
+     '\'''
+   ```
+2. `/etc/systemd/system/kcfallum-pull.timer`:
+   ```ini
+   [Unit]
+   Description=Daily 04:00 Image Update for kcfallum Fallback
+
+   [Timer]
+   OnCalendar=*-*-* 04:00:00
+   Persistent=true
 
    [Install]
-   WantedBy=multi-user.target
+   WantedBy=timers.target
    ```
-3. Dienst aktivieren:
+3. Timer aktivieren:
    ```bash
    sudo systemctl daemon-reload
-   sudo systemctl enable --now kcfallum-auto-promote.service
+   sudo systemctl enable --now kcfallum-pull.timer
    ```
 
-**Manuelle Sofort-Umschaltung im Notfall:**
+---
 
-```bash
-docker exec kcfallum-db su-exec postgres pg_ctl promote -D /var/lib/postgresql/data
-```
+## Monitoring in Beszel (`status.kcfallum.de`)
+
+`docker-compose.fallback.yml` startet automatisch den `beszel-agent`-Container (`HUB_URL: https://status.kcfallum.de`). Er verbindet sich ausgehend per WebSocket mit dem Beszel-Hub auf `deploy`, sodass beide Server (`deploy` und `fallback`) inklusive aller laufenden Container nebeneinander unter `https://status.kcfallum.de/` überwacht werden können.

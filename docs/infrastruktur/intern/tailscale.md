@@ -15,6 +15,7 @@ Tailscale spannt das private WireGuard-Netzwerk `kcfallum.github` (`Free` Plan, 
 | Hostname | Tailscale IPv4 | MagicDNS | Betriebssystem | Rolle |
 |---|---|---|---|---|
 | `deploy` | `100.104.31.34` | `deploy.taild13247.ts.net` | Debian 13 (`amd64`) | Heimserver (Docker Compose, `velocity-proxy`, lokale GitHub Actions Runner) |
+| `fallback` | `100.110.201.114` | `fallback.taild13247.ts.net` | Linux (`7.0`) | Standby-Server (Hot-Standby für Kern-Services, PostgreSQL-Replica, MinIO-Spiegel) |
 | `kcfallum` | `100.100.250.80` | `kcfallum.taild13247.ts.net` | Ubuntu `22.04` (`oracle`) | OCI-VPS (`play.kcfallum.de`), leitet Gaming-Ports über Tailscale an `deploy` weiter |
 
 ## Konfiguration & Sicherheit

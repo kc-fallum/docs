@@ -25,7 +25,7 @@ Alle zehn produktiven Web-Subdomains zeigen als geproxte Tunnel-`CNAME`-Records 
 | `CNAME` | `game.kcfallum.de` | `kcfallum_PROD` | Proxied | Auto | Gameserver-Frontend |
 | `CNAME` | `media.kcfallum.de` | `kcfallum_PROD` | Proxied | Auto | MinIO S3-API |
 | `CNAME` | `storage.kcfallum.de` | `kcfallum_PROD` | Proxied | Auto | MinIO Web-Console |
-| `CNAME` | `status.kcfallum.de` | `kcfallum_PROD` | Proxied | Auto | Beszel Statusseite |
+| `CNAME` | `status.kcfallum.de` | `kcfallum_PROD` | Proxied | Auto | Beszel Statusseite *(Hinweis: wird automatisch angelegt, sobald die Public-Hostname-Route `status.kcfallum.de` → `http://beszel:8090` in `kcfallum_PROD` konfiguriert ist; ohne Route liefert DNS `NXDOMAIN`)* |
 
 ## Staging (`kcfallum_STAGING`)
 

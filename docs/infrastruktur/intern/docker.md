@@ -12,8 +12,10 @@ Auf dem Heimserver `deploy` (Debian 13) werden produktiv keine Container-Images 
 
 | Netzwerk | Compose-Name | Treiber | Aufgabe |
 |---|---|---|---|
-| `cloudflare_net` | `cloudflare_net` | `bridge` | Anwendungsnetz für `cloudflared`, Gateway, Backend-Services, Frontends, Datenbanken, Broker, MinIO und Beszel |
-| `gameserver-net` | `kc-gameserver-net` | `bridge` | Isoliertes Netz für das Minecraft-Cluster (`gameserver-service`, `gameserver`, `velocity-proxy`, `lobby-server`, `bedrock-broadcaster` und dynamische Subserver) |
+| `edge_net` | `edge_net` | `bridge` | Öffentliches Edge-Netz für `cloudflared`, `gateway`, die Frontends sowie `minio` (`media.kcfallum.de`) |
+| `backend_net` | `backend_net` | `bridge` | Internes Anwendungsnetz für `gateway`, Backend-Services, RabbitMQ, MinIO und Beszel |
+| `db_net` | `db_net` | `bridge` (`internal: true`) | Isoliertes Datennetz ohne Internetzugriff für PostgreSQL, `db-boot`, `postgres-backup` und Redis |
+| `gameserver-net` | `kc-gameserver-net` | `bridge` | Isoliertes Netz für das Minecraft-Cluster (`gameserver-service`, `gameserver`, `message-broker`, `velocity-proxy`, `waterdog-proxy`, `lobby-server`, `bedrock-broadcaster` und dynamische Subserver) |
 
 ## Container-Gruppen
 

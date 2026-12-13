@@ -14,10 +14,13 @@ Für das Host- und Container-Monitoring läuft **Beszel** direkt auf dem Heimser
 
 | Dienst | Image | Netzwerk / Bindung | Aufgabe |
 |---|---|---|---|
-| `beszel` | `henrygd/beszel:latest` | `cloudflare_net`, `127.0.0.1:8090:8090` | Web-Hub (`APP_URL: https://status.kcfallum.de`), persistiert Daten in `./beszel_data` |
+| `beszel` | `henrygd/beszel:latest` | `edge_net`, `backend_net`, `127.0.0.1:8090:8090` | Web-Hub (`APP_URL: https://status.kcfallum.de`), persistiert Daten in `./beszel_data` |
 | `beszel-agent` | `henrygd/beszel-agent:latest` | `network_mode: host` | Liest Host- und Container-Metriken über `/var/run/docker.sock:ro` und sendet sie per Unix-Socket `./beszel_socket/beszel.sock` an den Hub |
 
 Der Agent authentifiziert sich gegenüber dem Hub über `BESZEL_AGENT_TOKEN` und `BESZEL_AGENT_KEY` aus Infisical.
+
+> [!IMPORTANT]
+> Für die Erreichbarkeit von `https://status.kcfallum.de` muss im Cloudflare Tunnel `kcfallum_PROD` eine Public-Hostname-Route `status.kcfallum.de` → `http://beszel:8090` (inkl. proxied `CNAME`-Record) eingerichtet sein und der Container `beszel` im Docker-Netzwerk `edge_net` (zusätzlich zu `backend_net` für `backend-gameservice`) hängen.
 
 ## Authentifizierung & Gameserver-Integration
 

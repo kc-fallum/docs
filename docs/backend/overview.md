@@ -64,4 +64,5 @@ flowchart LR
 - [Schichtenmodell](./regeln/schichtenmodell.md) — Aufgaben und Aufbau von `DB`, `Entities`, `Routing` und `Services`
 - [Aufbau von `index` & `app`](./regeln/index-und-app.md) — Trennung von Einstiegspunkt (`app.ts`), Bootstrap (`db.ts`) und Routen-Index (`index.routes.ts`)
 - [Route- & Service-Klassen](./regeln/route-und-service.md) — Verbindliche Muster, Dependency Injection, Fehlerbehandlung und Sicherheit
+- [Setup-Guide für neue Services](./setup-guide.md) — Neuen Microservice aus `backend-template` erstellen, testen und deployen
 - [Kommunikation](./kommunikation.md) — Synchrone Aufrufe vs. asynchrone Ereigniskommunikation

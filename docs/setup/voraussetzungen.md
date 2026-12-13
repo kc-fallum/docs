@@ -48,8 +48,8 @@ Debian oder Ubuntu Server per USB-Stick installieren (`OpenSSH Server` und `Guid
 ### 3. Basis-Pakete, Docker, Tailscale & Infisical installieren
 
 Vorab bereithalten:
-- **Tailscale:** Pre-Auth Key (`tskey-auth-...`)
-- **Infisical:** Machine Identity (Universal Auth: `Client ID` & `Client Secret`)
+- **Tailscale:** Eigener **One-Time** Pre-Auth Key (`tskey-auth-...`) pro Server (keinen wiederverwendbaren Key zwischen `deploy` und `fallback` teilen)
+- **Infisical:** Eigene Machine Identity pro Server (`server-deploy-prod` für `deploy`, `server-fallback-prod` für `fallback`; jeweils Universal Auth mit `Client ID` & `Client Secret`)
 
 Auf dem Server als `root` (oder über `sudo bash`) ausführen:
 

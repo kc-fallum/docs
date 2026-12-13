@@ -1,6 +1,6 @@
 ---
 title: Deployment (Primary Server)
-description: Produktiver Systemd-Betrieb auf dem Primary-Heimserver deploy und optionale Vorbereitung für Replikation
+description: Produktiver Systemd-Betrieb auf dem Primary-Heimserver deploy im Active-Active-Verbund mit Cloud-Datenhaltung
 sidebar_position: 3
 ---
 
@@ -9,13 +9,15 @@ sidebar_position: 3
 Diese Seite beschreibt die spezifische Einrichtung des produktiven Heimservers `deploy`. Die gemeinsamen Grundlagen müssen vorab abgeschlossen sein:
 
 - [Voraussetzungen & Basis-Setup](./voraussetzungen.md) (Hostname `deploy`)
-- [Einrichtung & Start](./ablauf.md) (Root-Repo ohne Submodules, PAT, Infisical, initialer Start)
+- [Einrichtung & Start](./ablauf.md) (`systemd-creds` für `server-deploy-prod`, Root-Repo ohne Submodules, Docker Login)
+
+Auf `deploy` laufen die Kern-Vereinsdienste (im Active-Active-Verbund mit `fallback` über Neon PostgreSQL, Upstash Redis und Cloudflare R2) sowie die heimserver-exklusiven Dienste (Minecraft-Cluster, `gameserver-service`, lokales MinIO für Minecraft-Restic-Backups und Beszel-Monitoring).
 
 ---
 
 ## Systemd-Service (`kcfallum.service`)
 
-Damit der Stack nach jedem Neustart automatisch über Infisical startet, wird `/etc/systemd/system/kcfallum.service` angelegt:
+Damit der Stack nach jedem Neustart automatisch und **ohne Klartext-`.env`-Datei** über Infisical startet, liest `/etc/systemd/system/kcfallum.service` die verschlüsselten Universal-Auth-Zugangsdaten über `LoadCredentialEncrypted=` direkt aus dem Arbeitsspeicher (`$CREDENTIALS_DIRECTORY`), holt **einmalig** ein kurzlebiges `INFISICAL_TOKEN` und entfernt die Auth-Variablen sofort wieder aus der Shell-Umgebung:
 
 ```ini
 [Unit]
@@ -29,18 +31,20 @@ RemainAfterExit=yes
 WorkingDirectory=/opt/deployment/kcfallum
 User=kcfallum
 Group=kcfallum
+LoadCredentialEncrypted=infisical-client-id:/etc/credstore.encrypted/infisical-client-id.cred
+LoadCredentialEncrypted=infisical-client-secret:/etc/credstore.encrypted/infisical-client-secret.cred
 
-# 1. Neuesten Stand aus Git holen (ohne Submodule)
-ExecStartPre=/usr/bin/git -C /opt/deployment/kcfallum pull origin main
-
-# 2. Login bei ghcr.io mit Token aus Infisical
-ExecStartPre=/usr/bin/infisical run --env=prod -- sh -c 'echo "$GITHUB_TOKEN" | /usr/bin/docker login ghcr.io -u kcfallum --password-stdin'
-
-# 3. Neueste Container-Images pullen
-ExecStartPre=/usr/bin/infisical run --env=prod -- /usr/bin/docker compose -f docker-compose.prod.yml pull
-
-# 4. Container-Stack starten (Secrets nur im RAM)
-ExecStart=/usr/bin/infisical run --env=prod -- /usr/bin/docker compose -f docker-compose.prod.yml up -d
+ExecStart=/bin/sh -eu -c '\
+  export INFISICAL_UNIVERSAL_AUTH_CLIENT_ID="$(cat "$CREDENTIALS_DIRECTORY/infisical-client-id")"; \
+  export INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET="$(cat "$CREDENTIALS_DIRECTORY/infisical-client-secret")"; \
+  export INFISICAL_TOKEN="$(/usr/bin/infisical login --method=universal-auth --silent --plain)"; \
+  unset INFISICAL_UNIVERSAL_AUTH_CLIENT_ID INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET; \
+  /usr/bin/infisical run --env=prod -- /bin/sh -eu -c '\'' \
+    /usr/bin/git -C /opt/deployment/kcfallum -c http.extraheader="Authorization: Basic $(printf "x-access-token:%s" "$GITHUB_TOKEN" | base64 -w0)" pull origin main; \
+    printf "%s" "$GITHUB_TOKEN" | /usr/bin/docker login ghcr.io -u token --password-stdin; \
+    /usr/bin/docker compose -f docker-compose.prod.yml pull; \
+    /usr/bin/docker compose -f docker-compose.prod.yml up -d \
+  '\'''
 
 ExecStop=/usr/bin/docker compose -f docker-compose.prod.yml down
 
@@ -63,91 +67,14 @@ sudo systemctl enable --now kcfallum.service
   ```bash
   docker compose -f /opt/deployment/kcfallum/docker-compose.prod.yml ps
   ```
-- **API-Health:** `https://api.kcfallum.de/health` (Gateway und alle 7 Backend-Services liefern `ok: true`).
+- **API-Health:** `https://api.kcfallum.de/health` (Gateway und alle Backend-Services liefern `ok: true`).
+- **Monitoring:** `https://status.kcfallum.de/` (zeigt `deploy` und `fallback` gemeinsam).
 - **Wartungszugriff:** Über Tailscale SSH per `ssh kcfallum@deploy`.
 
 ---
 
-## Vorbereitung für optionalen Fallback-Anschluss
+## Tailscale-ACLs härten
 
-Wird zusätzlich ein [Fallback Server (Standby)](./fallback.md) betrieben, sind auf `deploy` folgende Schritte erforderlich:
+In den **Tailscale-ACLs** den Zugriff strikt nach Rolle trennen (statt `* -> *`), sodass der öffentliche OCI-VPS (`kcfallum`) ausschließlich Gaming-Ports auf `deploy` erreicht und keinen Zugriff auf SSH oder interne Dienste hat:
 
-### 1. PostgreSQL-Port per Firewall auf Tailscale begrenzen
-
-Port `5432` darf ausschließlich über das Tailscale-Interface erreichbar sein:
-
-```bash
-sudo ufw allow in on tailscale0 to any port 5432
-sudo ufw enable
-```
-
-### 2. Replikationsrolle in PostgreSQL anlegen
-
-```bash
-su - kcfallum -c "infisical run --env=prod -- sh -c 'docker exec -i kcfallum-db psql -U \${DB_USER} -d postgres -c \"CREATE ROLE replicator WITH REPLICATION LOGIN PASSWORD '\''\${REPLICATION_PASSWORD}'\'';\"'"
-```
-
-Replikation auf `deploy` prüfen:
-
-```bash
-docker exec -it kcfallum-db psql -U kegelclub_user -d postgres -c "SELECT client_addr, state, sync_state FROM pg_stat_replication;"
-```
-
-### 3. MinIO-Spiegelung (`minio-media-sync.service`)
-
-Erstelle auf `deploy` `/etc/systemd/system/minio-media-sync.service`, um den Media-Bucket über Tailscale an `fallback` zu spiegeln:
-
-```ini
-[Unit]
-Description=MinIO Realtime Media Bucket Mirror to Fallback
-After=network.target tailscaled.service
-
-[Service]
-Type=simple
-User=kcfallum
-Restart=always
-RestartSec=5
-ExecStart=/usr/bin/infisical run --env=prod -- sh -c '\
-  mc alias set prod http://localhost:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD"; \
-  mc alias set fallback http://fallback:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD"; \
-  exec mc mirror --watch --remove prod/kcfallum-media fallback/kcfallum-media'
-
-[Install]
-WantedBy=multi-user.target
-```
-
-Aktivieren:
-
-```bash
-sudo systemctl daemon-reload && sudo systemctl enable --now minio-media-sync
-```
-
-### 4. Daten-Sync (`lsyncd`)
-
-In `/etc/lsyncd/lsyncd.conf.lua` auf `deploy`:
-
-```lua
-settings {
-    logfile = "/var/log/lsyncd/lsyncd.log",
-    statusFile = "/var/log/lsyncd/lsyncd.status",
-    statusInterval = 10,
-    maxProcesses = 2
-}
-
-sync {
-    default.rsyncssh,
-    source = "/opt/deployment/kcfallum/data",
-    host = "fallback",
-    targetdir = "/opt/deployment/kcfallum/data",
-    rsync = {
-        archive = true,
-        compress = true
-    }
-}
-```
-
-Aktivieren:
-
-```bash
-sudo systemctl daemon-reload && sudo systemctl enable --now lsyncd
-```
+- `kcfallum` (OCI-VPS) → nur `25565/tcp`, `19132/udp`, `19133/udp`, `24454/udp` auf `deploy`
