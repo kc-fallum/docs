@@ -10,7 +10,6 @@ sidebar_position: 2
 
 `src/components/pages/landing/landing.page.ts` läuft ausschließlich in `<app-root-public>`, wenn kein Benutzer angemeldet ist:
 
-- **Wartungsmodus:** Ist das globale `maintenance`-Flag aus `@kc-fallum/frontend-lib` aktiv, öffnet `connectedCallback()` automatisch ein Hinweis-Modal (`MessageForm`) und blendet die schwebende Navigationsleiste aus.
 - **Inhalt & Aktionen:** Bettet direkt `<about-page>` ein und legt darüber eine ausblendbare Navigationsleiste mit *Anmelden* / *Registrieren* (Weiterleitung per `window.location.replace` auf `${SSO_BASE_URL}/users/login` bzw. `/users/register` mit `redirect_uri`) sowie *Kontakt* (`<contact-widget>`).
 
 ---

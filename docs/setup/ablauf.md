@@ -72,7 +72,7 @@ infisical run --env=prod --path="$INFISICAL_PATH" --projectId=2149aa82-4f00-4284
   sh -eu -c '
     ASSET_URL="$(curl -fsSL -H "Authorization: Bearer ${GITHUB_TOKEN}" -H "Accept: application/vnd.github+json" \
       https://api.github.com/repos/kc-fallum/root/releases/tags/deploy-latest \
-      | python3 -c "import sys,json; print(next(a[\"url\"] for a in json.load(sys.stdin)[\"assets\"] if a[\"name\"]==\"deploy-bundle.tar.gz\"))")"
+      | grep -oE https://api.github.com/repos/kc-fallum/root/releases/assets/[0-9]+ | head -n1)"
     curl -fsSL -H "Authorization: Bearer ${GITHUB_TOKEN}" -H "Accept: application/octet-stream" "$ASSET_URL" \
       | tar -xz -C /opt/deployment/kcfallum
   '

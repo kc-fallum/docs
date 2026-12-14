@@ -53,7 +53,7 @@ Für den **Active-Active-Betrieb** zwischen dem Heimserver `deploy` und dem `fal
 
 ## Lokales MinIO auf `deploy` (Minecraft-Backups & Galerie-Mirror)
 
-- **Container:** `kcfallum-minio`, `kcfallum-minio-init` und `kcfallum-minio-sync` (`minio/mc:latest`) in `docker-compose.prod.yml`.
+- **Container:** `kcfallum-minio`, `kcfallum-minio-init` und `kcfallum-minio-sync` (`coollabsio/minio:latest`) in `docker-compose.prod.yml`.
 - **Bindung:** Ausschließlich lokal auf `deploy` (`127.0.0.1:9000` / `127.0.0.1:9001`, nur in `backend_net`).
 - **Buckets:**
   - `kcfallum-gameserver`: Verschlüsselte Restic-Backups der lokalen Minecraft-Welten über `backend-gameservice`.

@@ -40,7 +40,7 @@ ExecStart=/bin/sh -eu -c '\
   export INFISICAL_TOKEN="$(/usr/bin/infisical login --method=universal-auth --silent --plain)"; \
   unset INFISICAL_UNIVERSAL_AUTH_CLIENT_ID INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET; \
   /usr/bin/infisical run --env=prod --path=/deploy --projectId=2149aa82-4f00-4284-a477-b52e6d0534e9 -- /bin/sh -eu -c '\'' \
-    ASSET_URL="$(/usr/bin/curl -fsSL -H "Authorization: Bearer $${GITHUB_TOKEN}" -H "Accept: application/vnd.github+json" https://api.github.com/repos/kc-fallum/root/releases/tags/deploy-latest | /usr/bin/python3 -c "import sys,json; print(next(a[\"url\"] for a in json.load(sys.stdin)[\"assets\"] if a[\"name\"]==\"deploy-bundle.tar.gz\"))")"; \
+    ASSET_URL="$(/usr/bin/curl -fsSL -H "Authorization: Bearer $${GITHUB_TOKEN}" -H "Accept: application/vnd.github+json" https://api.github.com/repos/kc-fallum/root/releases/tags/deploy-latest | /usr/bin/grep -oE https://api.github.com/repos/kc-fallum/root/releases/assets/[0-9]+ | /usr/bin/head -n1)"; \
     /usr/bin/curl -fsSL -H "Authorization: Bearer $${GITHUB_TOKEN}" -H "Accept: application/octet-stream" "$$ASSET_URL" | /usr/bin/tar -xz -C /opt/deployment/kcfallum; \
     printf "%%s" "$${GITHUB_TOKEN}" | /usr/bin/docker login ghcr.io -u token --password-stdin; \
     /usr/bin/docker compose -f docker-compose.prod.yml pull; \
