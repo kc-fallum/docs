@@ -42,6 +42,9 @@ printf '%s' '<INFISICAL_CLIENT_SECRET>' | sudo systemd-creds encrypt --name=infi
 >
 > Nach dem Ausloggen aus der Shell ist das Token automatisch aus dem Speicher verschwunden.
 
+> [!NOTE]
+> **Ubuntu 22.04 (Oracle VPS `kcfallum`):** Da Ubuntu 22.04 noch `systemd 249` ohne `systemd-creds` einsetzt, werden `Client ID` und `Client Secret` dort als `root`-only-Dateien (`chmod 600`) unter `/etc/credstore/` abgelegt und in der Unit per `LoadCredential=` geladen.
+
 ### Lokal (Entwicklungsrechner)
 
 Auf dem eigenen Entwickler-PC genügt der interaktive Login im Browser:
@@ -52,21 +55,29 @@ infisical login
 
 ---
 
-## 2. Root-Repository ohne Submodules klonen & Docker Login (`ghcr.io`)
+## 2. Deploy-Bundle (Tarball) laden & Docker Login (`ghcr.io`)
 
-Für den Server-Betrieb werden **keine Submodules** benötigt – sämtliche Services laufen als fertige Container-Images aus `ghcr.io/kc-fallum/*`.
+Für den Server-Betrieb wird das Root-Repository **nicht** geklont — auf den Servern wird kein `git` und kein Submodule-Stand benötigt. Stattdessen baut der Workflow `.github/workflows/deploy-bundle.yml` bei jeder Änderung an den Compose-Dateien oder Skripten automatisch das Archiv **`deploy-bundle.tar.gz`** im Rolling Release **`deploy-latest`** (`docker-compose.*.yml`, `.infisical.yaml`, `scripts/*.sh` inkl. Ausführungsrechten).
 
-Da `.infisical.yaml` vor dem Klonen noch nicht lokal liegt, muss beim ersten Aufruf die `--projectId` (`2149aa82-4f00-4284-a477-b52e6d0534e9`) explizit angegeben werden. Nutze `--path=/` auf `deploy` bzw. `--path=/fallback` auf `fallback`:
+Da `.infisical.yaml` vor dem ersten Download noch nicht lokal liegt (und Machine Identities bei `infisical run` die Project ID explizit benötigen), wird `--projectId=2149aa82-4f00-4284-a477-b52e6d0534e9` angegeben. Nutze `--path=/deploy` (bzw. `/`) auf `deploy`, `--path=/fallback` auf `fallback` und `--path=/persistence` auf dem Oracle VPS `kcfallum`:
 
 ```bash
-# Auf deploy: INFISICAL_PATH="/"   |   Auf fallback: INFISICAL_PATH="/fallback"
-INFISICAL_PATH="/"
+# deploy: "/deploy" (oder "/") | fallback: "/fallback" | Oracle VPS: "/persistence"
+INFISICAL_PATH="/deploy"
 
-# 1. Privates Root-Repository ohne Submodules über GITHUB_TOKEN aus Infisical klonen
+sudo mkdir -p /opt/deployment/kcfallum && sudo chown "$USER:$USER" /opt/deployment/kcfallum
+
+# 1. Aktuelles deploy-bundle.tar.gz aus dem privaten GitHub-Release laden & entpacken
 infisical run --env=prod --path="$INFISICAL_PATH" --projectId=2149aa82-4f00-4284-a477-b52e6d0534e9 -- \
-  sh -c 'git clone --no-recurse-submodules "https://x-access-token:${GITHUB_TOKEN}@github.com/kc-fallum/root.git" /opt/deployment/kcfallum'
+  sh -eu -c '
+    ASSET_URL="$(curl -fsSL -H "Authorization: Bearer ${GITHUB_TOKEN}" -H "Accept: application/vnd.github+json" \
+      https://api.github.com/repos/kc-fallum/root/releases/tags/deploy-latest \
+      | python3 -c "import sys,json; print(next(a[\"url\"] for a in json.load(sys.stdin)[\"assets\"] if a[\"name\"]==\"deploy-bundle.tar.gz\"))")"
+    curl -fsSL -H "Authorization: Bearer ${GITHUB_TOKEN}" -H "Accept: application/octet-stream" "$ASSET_URL" \
+      | tar -xz -C /opt/deployment/kcfallum
+  '
 
-# 2. Docker-Registry-Login bei ghcr.io direkt über Infisical
+# 2. Docker-Registry-Login bei ghcr.io (nur auf deploy & fallback nötig)
 infisical run --env=prod --path="$INFISICAL_PATH" --projectId=2149aa82-4f00-4284-a477-b52e6d0534e9 -- \
   sh -c 'echo "$GITHUB_TOKEN" | docker login ghcr.io -u token --password-stdin'
 
@@ -74,7 +85,7 @@ cd /opt/deployment/kcfallum
 ```
 
 > [!NOTE]
-> Um `GITHUB_TOKEN` nicht dauerhaft im Klartext in `.git/config` zu hinterlassen, nach dem Klonen die Remote-URL auf HTTPS ohne eingebettetes Token zurücksetzen (`git remote set-url origin https://github.com/kc-fallum/root.git`). Der `kcfallum.service` authentifiziert `git pull` später ebenfalls kurzzeitig per Infisical im RAM.
+> Da das Token ausschließlich im RAM an `curl` übergeben wird, bleiben weder `.git`-Daten noch Zugangsdaten auf der Festplatte zurück. Bei jedem Start oder Update zieht `kcfallum.service` automatisch das aktuelle `deploy-bundle.tar.gz`.
 
 ### Für lokale Code-Entwicklung (`~/.npmrc` & Submodules)
 

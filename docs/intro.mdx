@@ -115,9 +115,10 @@ root/                                    # Container-Repository für Orchestrier
 │
 ├── workflows/                           # Wiederverwendbare CI/CD-Vorlagen für alle Repositories
 ├── docs/                                # Dokumentation der gesamten Umgebung
-├── docker-compose.prod.yml              # Produktive Container-Orchestrierung auf dem Heimserver
+├── docker-compose.prod.yml              # Produktive Container-Orchestrierung auf dem Heimserver (inkl. RO-Replica & Backups)
 ├── docker-compose.test.yml              # Lokale Container-Umgebung für Entwicklung und Tests
-└── docker-compose.fallback.yml          # Container-Orchestrierung für einen Standby-Fallback-Betrieb
+├── docker-compose.fallback.yml          # Container-Orchestrierung für den Standby-Fallback-Betrieb
+└── docker-compose.vps.yml               # RAM-optimierter Daten-Primary (PostgreSQL 16 + MinIO) auf dem Oracle VPS
 ```
 
 #### b) Begründung der Trennung

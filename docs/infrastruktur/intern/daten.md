@@ -1,41 +1,43 @@
 ---
 title: Daten, Cache, Broker & Speicher
-description: Neon PostgreSQL, Upstash Redis, Cloudflare R2, RabbitMQ Message-Broker und lokales MinIO im produktiven Betrieb
+description: Oracle-VPS Primary (PostgreSQL 16 + MinIO), Read-Only-Replikation & Backups auf deploy, Upstash Redis und RabbitMQ
 sidebar_position: 2
 ---
 
 # Daten, Cache, Broker & Speicher
 
-Um einen zustandslosen **Active-Active-Betrieb** zwischen dem Heimserver `deploy` und dem `fallback`-Server ohne komplexe Datenbank-Replikation zu ermöglichen, sind die persistenten Web-Datenspeicher vollständig in europäische Managed-Cloud-Dienste ausgelagert. Für die lokale Entwicklung stellt `docker-compose.test.yml` weiterhin lokale Container für PostgreSQL, Redis und MinIO bereit — die Umschaltung erfolgt rein über Umgebungsvariablen aus Infisical.
+Für den **Active-Active-Betrieb** zwischen dem Heimserver `deploy` und dem `fallback`-Server ohne externe Cloud-Stundenlimits (Neon 100 CU-h/Monat) oder knappe 10-GB-Storage-Grenzen (Cloudflare R2) betreibt der **Oracle VPS (`kcfallum`, `100.100.250.80`)** den zentralen **Primary (Read/Write)** für PostgreSQL 16 und MinIO (`kcfallum-media`). Beide Anwendungs-Nodes verbinden sich verschlüsselt über **Tailscale** direkt mit dem Primary; `deploy` hält zusätzlich eine laufende **Read-Only-Replikation** samt täglichen komprimierten Backups vor. Für die lokale Entwicklung stellt `docker-compose.test.yml` weiterhin lokale Container bereit.
 
-## Neon PostgreSQL (Cloud-Datenbank)
+## PostgreSQL 16 (Primary auf Oracle VPS + Read-Only Replica auf `deploy`)
 
-- **Dashboard:** [Neon Console – Projekt `KCFallum` (`young-brook-59424062`)](https://console.neon.tech/app/projects/young-brook-59424062)
-- **Region & Engine:** AWS Frankfurt (`eu-central-1`), PostgreSQL 18, Branch `production`
-- **Host:** `ep-gentle-mouse-bhxkfw7d.c-10.eu-central-1.aws.neon.tech` (TLS erzwungen über `DB_SSL=true` in `@kc-fallum/backend-lib`)
-- **Infisical-Pfad (`/database`):** `DB_HOST`, `DB_USER`, `DB_PASSWORD`, `DB_SSL=true` (sowie Referenzwerte `NEON_DB_HOST`, `NEON_DB_USER`, `NEON_DB_PASSWORD`)
-- **Fünf getrennte Datenbanken:**
-  - `auth` → `auth-service` (`backend-auth`)
-  - `kegelclub` → `core-service` (`backend-core`) und `gameserver-service` (`backend-gameservice`)
-  - `transaction` → `transaction-service` (`backend-transaction`)
-  - `media` → `media-service` (`backend-media`)
-  - `settings` → `settings-service` (`backend-setting`)
-- **Lokale Entwicklung:** In `docker-compose.test.yml` läuft weiterhin ein lokaler `postgres:16-alpine`-Container inkl. `scripts/boot-databases.sh` mit `DB_SSL=false`.
+- **Primary (Read/Write):** Container `kcfallum-db-primary` (`postgres:16-alpine`) auf dem Oracle VPS (`docker-compose.vps.yml`), ausschließlich auf Tailscale (`100.100.250.80:5432`) gebunden.
+- **Infisical-Pfad (`/database`):** `DB_HOST=100.100.250.80`, `DB_PORT=5432`, `DB_USER`, `DB_PASSWORD`, `DB_SSL=false` (Transportverschlüsselung über Tailscale WireGuard), `VPS_TAILSCALE_IP`, `REPLICATION_USER`, `REPLICATION_PASSWORD`, `REPLICATION_SLOT=deploy_replica`, `BACKUP_RETENTION_DAYS=14`.
+- **Bootstrap & Replikation:**
+  - `scripts/init-pg-primary.sh` legt die Replikationsrolle an und schaltet das Tailscale-Subnetz (`100.64.0.0/10`) via `scram-sha-256` frei; `max_slot_wal_keep_size=2GB` verhindert volllaufende WAL-Dateien bei längerem Offline-Sein einer Replica.
+  - `scripts/boot-databases.sh` (`kcfallum-db-boot`) legt die fünf Datenbanken idempotent an:
+    - `auth` → `auth-service` (`backend-auth`)
+    - `kegelclub` → `core-service` (`backend-core`) und `gameserver-service` (`backend-gameservice`)
+    - `transaction` → `transaction-service` (`backend-transaction`)
+    - `media` → `media-service` (`backend-media`)
+    - `settings` → `settings-service` (`backend-setting`)
+- **Read-Only Replica & Backups auf `deploy` (`docker-compose.prod.yml`):**
+  - `kcfallum-db-replica` initialisiert sich über `scripts/init-pg-replica.sh` per `pg_basebackup` und läuft dauerhaft als Read-Only Hot Standby (`127.0.0.1:5434:5432`).
+  - `kcfallum-db-backup` führt täglich um `03:30` Uhr `scripts/backup-local.sh` gegen `kcfallum-db-replica` aus (komprimierte `pg_dump -Fc`-Dateien unter `./backups/postgres/YYYY-MM-DD/`, 14 Tage Retention, ohne Last auf dem VPS).
 
 ## Upstash Redis (Geteilter Cache)
 
 - **Dashboard:** [Upstash Console](https://console.upstash.com/)
 - **Instanz & Region:** `kcfallum-cache`, AWS Frankfurt (`eu-central-1`), TLS (`rediss://eminent-sturgeon-254288.upstash.io:6379`)
 - **Infisical-Pfad (`/database`):** `REDIS_URL` / `UPSTASH_REDIS_URL`
-- **Aufgabe:** Geteilter Cache für API-Antworten, Sessions und kurzlebige Zustände zwischen `deploy` und `fallback`.
+- **Aufgabe:** Geteilter Cache für API-Antworten, Sessions und kurzlebige Zustände zwischen `deploy` und `fallback` (verbraucht 0 MB RAM auf dem 1-GB-Oracle-VPS).
 
-## Cloudflare R2 (S3-Objektspeicher für Medien)
+## MinIO Primary (S3-Objektspeicher für Galerie & Medien)
 
-- **Dashboard:** [Cloudflare R2 Overview](https://dash.cloudflare.com/dadc69fbb36f841608accd4cc79b7629/r2/overview)
-- **Jurisdiction & Bucket:** EU Jurisdiction, privater Bucket `kcfallum-media` (Zero-Egress-Kosten, scoped API-Token `kcfallum-media-rw` mit `Object Read & Write`)
-- **Endpunkt:** `https://dadc69fbb36f841608accd4cc79b7629.eu.r2.cloudflarestorage.com`
-- **Infisical-Pfad (`/media`):** `R2_ENDPOINT` / `S3_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `S3_REGION=auto`
-- **Aufgabe:** Speichert Galerie-Fotos, Spieler-Avatare, Icons und Kassenbelege über `backend-media` (Presigned URLs).
+- **Primary (Read/Write):** Container `kcfallum-minio-primary` (`coollabsio/minio:latest`, `GOMEMLIMIT=220MiB`, `mem_limit: 300m`) auf dem Oracle VPS (`docker-compose.vps.yml`).
+- **Endpunkt:** `http://100.100.250.80:9000` (Tailscale) · Konsole nur lokal über `127.0.0.1:9001`.
+- **Bucket & Bootstrap:** `kcfallum-minio-init` legt den privaten Bucket `kcfallum-media` sowie den dedizierten **Read-Only-Sync-Benutzer** (`MINIO_SYNC_ACCESS_KEY` / `MINIO_SYNC_SECRET_KEY`, Policy `readonly`) an.
+- **Infisical-Pfad (`/storage`):** `MINIO_INTERNAL_ENDPOINT=http://100.100.250.80:9000`, `MINIO_EXTERNAL_ENDPOINT`, `MINIO_BUCKET_NAME=kcfallum-media`, `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD`, `S3_REGION=us-east-1`, `MINIO_SYNC_ACCESS_KEY`, `MINIO_SYNC_SECRET_KEY`, `MINIO_SYNC_INTERVAL=900`.
+- **Aufgabe:** Speichert Galerie-Fotos, Spieler-Avatare, Icons und Kassenbelege über `backend-media` ohne 10-GB-Limit.
 
 ## RabbitMQ 3 (Message-Broker)
 
@@ -49,9 +51,10 @@ Um einen zustandslosen **Active-Active-Betrieb** zwischen dem Heimserver `deploy
   - Echtzeit-Kommunikation des Minecraft-Clusters (`gameserver.*`, `runtime.*`) zwischen `backend-gameservice`, `minecraft-runtime` und den Java-/Bedrock-Plugins
   - RPC-Dateizugriffe (`media.getUrl`, `media.uploadAttachment`) an `backend-media`
 
-## Lokales MinIO (Nur Minecraft Restic-Backups)
+## Lokales MinIO auf `deploy` (Minecraft-Backups & Galerie-Mirror)
 
-- **Container:** `kcfallum-minio` & `kcfallum-minio-init` (Image `coollabsio/minio:latest`, Volume `minio_data:/data`)
-- **Bindung:** Ausschließlich lokal auf `deploy` (`127.0.0.1:9000` / `127.0.0.1:9001`, nur in `backend_net`)
-- **Bucket:** `kcfallum-gameserver` (Zugangsdaten über `GAMESERVER_MINIO_USER` / `GAMESERVER_MINIO_PASSWORD`)
-- **Aufgabe:** Speichert ausschließlich verschlüsselte Restic-Backups der lokalen Minecraft-Welten über `backend-gameservice` — alle Web-Medien liegen in Cloudflare R2.
+- **Container:** `kcfallum-minio`, `kcfallum-minio-init` und `kcfallum-minio-sync` (`minio/mc:latest`) in `docker-compose.prod.yml`.
+- **Bindung:** Ausschließlich lokal auf `deploy` (`127.0.0.1:9000` / `127.0.0.1:9001`, nur in `backend_net`).
+- **Buckets:**
+  - `kcfallum-gameserver`: Verschlüsselte Restic-Backups der lokalen Minecraft-Welten über `backend-gameservice`.
+  - `kcfallum-media-mirror`: Automatische Read-Only-Spiegelung von `kcfallum-media` vom Oracle VPS alle 15 Minuten (`mc mirror --overwrite --remove` mit Read-Only-Credentials).

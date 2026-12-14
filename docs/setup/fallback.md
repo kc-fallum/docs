@@ -1,6 +1,6 @@
 ---
 title: Fallback Server (Active-Active)
-description: Stateless Active-Active-Betrieb mit docker-compose.fallback.yml, Neon PostgreSQL, Upstash Redis, Cloudflare R2 und Tunnel-Replica
+description: Stateless Active-Active-Betrieb mit docker-compose.fallback.yml, Oracle-VPS Primary (PostgreSQL + MinIO über Tailscale), Upstash Redis und Tunnel-Replica
 sidebar_position: 4
 ---
 
@@ -8,14 +8,14 @@ sidebar_position: 4
 
 `deploy` und `fallback` betreiben die Kern-Vereinsdienste im **stateless Active-Active-Modus**:
 
-- **Gemeinsamer Zustand in der EU-Cloud:** PostgreSQL läuft auf **Neon** (`eu-central-1` Frankfurt, `DB_SSL=true`), der Cache auf **Upstash Redis** (`eu-central-1` Frankfurt, `rediss://`) und die Vereins-Medien (`kcfallum-media`) in **Cloudflare R2** (EU-Jurisdiktion, privat, `S3_REGION=auto`).
-- **Echtes Active-Active-Failover (0 s Downtime):** Beide Server starten `cloudflared` gleichzeitig mit demselben `CLOUDFLARE_TUNNEL_TOKEN` (`kcfallum_PROD`). Fällt ein Server aus, leitet Cloudflare Anfragen automatisch und unterbrechungsfrei an den anderen weiter – **ohne** Datenbank-Replikation, **ohne** `auto-promote`, **ohne** Split-Brain und **ohne** manuelles Failback.
-- **Lokale Dienste nur auf `deploy`:** Minecraft-Cluster, `gameserver-service`, `beszel`-Hub und lokales MinIO (ausschließlich für Minecraft-Restic-Backups) laufen nur auf `deploy` und werden über den separaten Tunnel `kcfallum_HOME` (`game.kcfallum.de`, `status.kcfallum.de`) ausgeliefert.
+- **Gemeinsamer Daten-Primary über Tailscale:** PostgreSQL 16 und MinIO (`kcfallum-media`) laufen zentral auf dem **Oracle VPS `kcfallum`** (`100.100.250.80:5432` bzw. `9000`, `DB_SSL=false`, Transportverschlüsselung über Tailscale); der Cache läuft auf **Upstash Redis** (`eu-central-1` Frankfurt, `rediss://`).
+- **Echtes Active-Active-Failover (0 s Downtime):** Beide Server starten `cloudflared` gleichzeitig mit demselben `CLOUDFLARE_TUNNEL_TOKEN` (`kcfallum_PROD`). Fällt ein Anwendungs-Node aus, leitet Cloudflare Anfragen automatisch und unterbrechungsfrei an den anderen weiter — **ohne** Split-Brain und **ohne** manuelles Failback.
+- **Lokale Dienste nur auf `deploy`:** Minecraft-Cluster, `gameserver-service`, `beszel`-Hub, lokales MinIO (Minecraft-Restic-Backups & `kcfallum-media-mirror`) sowie die Read-Only-Datenbank-Replica (`kcfallum-db-replica`, `kcfallum-db-backup`) laufen nur auf `deploy`. Web-Zugänge (`game.kcfallum.de`, `status.kcfallum.de`) laufen über `kcfallum_HOME`.
 
 Die gemeinsamen Grundlagen müssen vorab abgeschlossen sein:
 
 - [Voraussetzungen & Basis-Setup](./voraussetzungen.md) (Hostname `fallback`, eigener One-Time Tailscale Auth-Key)
-- [Einrichtung & Start](./ablauf.md) (`systemd-creds` für `server-fallback-prod`, Root-Repo ohne Submodules mit `--path=/fallback`, Docker Login)
+- [Einrichtung & Start](./ablauf.md) (`systemd-creds` für `server-fallback-prod`, `deploy-bundle.tar.gz` mit `--path=/fallback`, Docker Login)
 
 ---
 
@@ -57,9 +57,10 @@ ExecStart=/bin/sh -eu -c '\
   export INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET="$(cat "$CREDENTIALS_DIRECTORY/infisical-client-secret")"; \
   export INFISICAL_TOKEN="$(/usr/bin/infisical login --method=universal-auth --silent --plain)"; \
   unset INFISICAL_UNIVERSAL_AUTH_CLIENT_ID INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET; \
-  /usr/bin/infisical run --env=prod --path=/fallback -- /bin/sh -eu -c '\'' \
-    /usr/bin/git -C /opt/deployment/kcfallum -c http.extraheader="Authorization: Basic $(printf "x-access-token:%s" "$GITHUB_TOKEN" | base64 -w0)" pull origin main; \
-    printf "%s" "$GITHUB_TOKEN" | /usr/bin/docker login ghcr.io -u token --password-stdin; \
+  /usr/bin/infisical run --env=prod --path=/fallback --projectId=2149aa82-4f00-4284-a477-b52e6d0534e9 -- /bin/sh -eu -c '\'' \
+    ASSET_URL="$(/usr/bin/curl -fsSL -H "Authorization: Bearer $${GITHUB_TOKEN}" -H "Accept: application/vnd.github+json" https://api.github.com/repos/kc-fallum/root/releases/tags/deploy-latest | /usr/bin/python3 -c "import sys,json; print(next(a[\"url\"] for a in json.load(sys.stdin)[\"assets\"] if a[\"name\"]==\"deploy-bundle.tar.gz\"))")"; \
+    /usr/bin/curl -fsSL -H "Authorization: Bearer $${GITHUB_TOKEN}" -H "Accept: application/octet-stream" "$$ASSET_URL" | /usr/bin/tar -xz -C /opt/deployment/kcfallum; \
+    printf "%%s" "$${GITHUB_TOKEN}" | /usr/bin/docker login ghcr.io -u token --password-stdin; \
     /usr/bin/docker compose -f docker-compose.fallback.yml pull; \
     /usr/bin/docker compose -f docker-compose.fallback.yml up -d \
   '\'''
@@ -99,9 +100,10 @@ Da `cron` keinen Zugriff auf `LoadCredentialEncrypted=` hat, erfolgt das nächtl
      export INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET="$(cat "$CREDENTIALS_DIRECTORY/infisical-client-secret")"; \
      export INFISICAL_TOKEN="$(/usr/bin/infisical login --method=universal-auth --silent --plain)"; \
      unset INFISICAL_UNIVERSAL_AUTH_CLIENT_ID INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET; \
-     /usr/bin/infisical run --env=prod --path=/fallback -- /bin/sh -eu -c '\'' \
-       /usr/bin/git -C /opt/deployment/kcfallum -c http.extraheader="Authorization: Basic $(printf "x-access-token:%s" "$GITHUB_TOKEN" | base64 -w0)" pull origin main; \
-       printf "%s" "$GITHUB_TOKEN" | /usr/bin/docker login ghcr.io -u token --password-stdin; \
+     /usr/bin/infisical run --env=prod --path=/fallback --projectId=2149aa82-4f00-4284-a477-b52e6d0534e9 -- /bin/sh -eu -c '\'' \
+       ASSET_URL="$(/usr/bin/curl -fsSL -H "Authorization: Bearer $${GITHUB_TOKEN}" -H "Accept: application/vnd.github+json" https://api.github.com/repos/kc-fallum/root/releases/tags/deploy-latest | /usr/bin/python3 -c "import sys,json; print(next(a[\"url\"] for a in json.load(sys.stdin)[\"assets\"] if a[\"name\"]==\"deploy-bundle.tar.gz\"))")"; \
+       /usr/bin/curl -fsSL -H "Authorization: Bearer $${GITHUB_TOKEN}" -H "Accept: application/octet-stream" "$$ASSET_URL" | /usr/bin/tar -xz -C /opt/deployment/kcfallum; \
+       printf "%%s" "$${GITHUB_TOKEN}" | /usr/bin/docker login ghcr.io -u token --password-stdin; \
        /usr/bin/docker compose -f docker-compose.fallback.yml pull; \
        /usr/bin/docker compose -f docker-compose.fallback.yml up -d \
      '\'''
