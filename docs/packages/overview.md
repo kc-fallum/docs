@@ -6,7 +6,7 @@ sidebar_position: 1
 
 # Packages: Übersicht & Auto-Publish
 
-Die vier `@kc-fallum/*`-Pakete kapseln gemeinsame Verträge, Server-Infrastruktur, Frontend-Clients und UI-Bausteine für alle Anwendungen.
+Die fünf `@kc-fallum/*`-Pakete kapseln gemeinsame Verträge, Minecraft-Schemas, Server-Infrastruktur, Frontend-Clients und UI-Bausteine für alle Anwendungen.
 
 ---
 
@@ -25,7 +25,7 @@ Die vier `@kc-fallum/*`-Pakete kapseln gemeinsame Verträge, Server-Infrastruktu
 
 ## Version Control & Auto-Publish-Pipeline
 
-Alle vier Pakete verwenden das zentrale Workflow-Template `workflows/.github/workflows/package-template.yml` und laufen bei jedem Push auf `main` oder manuellem `workflow_dispatch` auf dem lokalen Runner `[self-hosted, backend]` (Node `24`).
+Alle fünf Pakete verwenden das zentrale Workflow-Template `workflows/.github/workflows/package-template.yml` und laufen bei jedem Push auf `main` oder manuellem `workflow_dispatch` auf dem lokalen Runner `[self-hosted, backend]` (Node `24`).
 
 ### Pipeline-Ablauf
 
@@ -39,10 +39,11 @@ Alle vier Pakete verwenden das zentrale Workflow-Template `workflows/.github/wor
 
 | Stufe | Paket | Pfad | `update_dependencies` |
 |---|---|---|---|
-| **1** | `@kc-fallum/shared` | `packages/shared/shared-library` | *(keine)* |
-| **2a** | `@kc-fallum/backend-lib` | `packages/backend/backend-library` | `@kc-fallum/shared@latest` |
-| **2b** | `@kc-fallum/frontend-lib` | `packages/frontend/frontend-library` | `@kc-fallum/shared@latest` |
-| **3** | `@kc-fallum/components` | `packages/frontend/components` | `@kc-fallum/shared@latest @kc-fallum/frontend-lib@latest` |
+| **1** | `@kc-fallum/shared` | `lib/shared/shared-library` | *(keine)* |
+| **1** | `@kc-fallum/minecraft` | `lib/shared/minecraft-library` | *(keine)* |
+| **2a** | `@kc-fallum/backend-lib` | `lib/backend/backend-library` | `@kc-fallum/shared@latest` |
+| **2b** | `@kc-fallum/frontend-lib` | `lib/frontend/frontend-library` | `@kc-fallum/shared@latest` |
+| **3** | `@kc-fallum/components` | `lib/frontend/components` | `@kc-fallum/shared@latest @kc-fallum/frontend-lib@latest` |
 
 > [!NOTE]
 > Für `@kc-fallum/components` existiert zusätzlich `.github/workflows/pages.yml` auf `ubuntu-latest`. Dieser Workflow baut das Storybook (`npm run build-storybook`) und veröffentlicht es unter [https://kc-fallum.github.io/components/](https://kc-fallum.github.io/components/).
@@ -52,6 +53,7 @@ Alle vier Pakete verwenden das zentrale Workflow-Template `workflows/.github/wor
 ## Themen in diesem Bereich
 
 - [Pakete & Ordneraufbau](./struktur.md) — Aufteilung, Ordnerstruktur und Querschnitts-Bausteine
+- [Minecraft Library (`@kc-fallum/minecraft`)](./minecraft.md) — Single Source of Truth für Minecraft-Schemas, DTOs, Broker-Routen und Java-Codegen
 - [Messages](./messages.md) — Status-/Fehlermeldungen und RabbitMQ-Messaging (`MessageBroker`)
 - [Eingabevalidierung](./validierung.md) — Durchgängige Validierung über `VALIDATION_CONFIG`, Zod 4 und Form-Associated Inputs
 - [Forms (`ModalForm` & `MessageForm`)](./forms.md) — Dialog-Lifecycle, Builder-API und Lösch-Workflow

@@ -1,0 +1,63 @@
+---
+title: Schichtenmodell
+description: "Vier Schichten eines Backend-Microservices — DB, Entities, Routing und Services (Referenz: backend-template)"
+sidebar_position: 1
+---
+
+import CodeBlock from '@theme/CodeBlock';
+import DbSource from '../../../../backend/backend-template/src/db.ts?raw';
+import ExampleEntitySource from '../../../../backend/backend-template/src/models/entities/example.entity.ts?raw';
+import ExampleRoutesSource from '../../../../backend/backend-template/src/routes/example.routes.ts?raw';
+import ExampleServiceSource from '../../../../backend/backend-template/src/services/example.service.ts?raw';
+
+# Schichtenmodell
+
+Jeder fachliche Microservice basiert auf dem **`backend-template`** (`backend/backend-template`) und arbeitet strikt unidirektional über vier klar getrennte Schichten:
+
+```text
+HTTP Request ─▶ Routing (Auth + Zod) ─▶ Service (Logik) ─▶ DB / GenericDAO ─▶ PostgreSQL
+```
+
+---
+
+## 1. `DB` (`backend-template/src/db.ts` & `TypeOrmGenericDAO`)
+
+- **Aufgabe:** Baut die PostgreSQL-Verbindung über `initializeDatabase(...)` aus `@kc-fallum/backend-lib` auf, erzeugt für jede registrierte Entity ein `TypeOrmGenericDAO<T>`, hinterlegt diese auf `app.locals` und verdrahtet alle Service-Klassen per **Constructor Dependency Injection**.
+- Direkte SQL- oder ungekapselte Repository-Zugriffe in Routen sind unzulässig – alle Datenbankoperationen laufen über das jeweilige `GenericDAO<T>`.
+
+<CodeBlock language="ts" title="backend/backend-template/src/db.ts">
+  {DbSource}
+</CodeBlock>
+
+---
+
+## 2. `Entities` (`backend-template/src/models/entities/example.entity.ts`)
+
+- **Aufgabe:** Bilden das relationale Datenbankmodell über TypeORM ab. Jede Entity erbt von `BaseEntity` (`id` als UUID, `createdAt` und `updatedAt[]`-Historie).
+- **Regel:** Entities dürfen **niemals direkt** als HTTP-Response ausgeliefert werden. Für jede Ausgabe wandelt der Router die Entity in ein explizites DTO (`*.dto.ts`) um.
+
+<CodeBlock language="ts" title="backend/backend-template/src/models/entities/example.entity.ts">
+  {ExampleEntitySource}
+</CodeBlock>
+
+---
+
+## 3. `Routing` (`backend-template/src/routes/example.routes.ts`)
+
+- **Aufgabe:** Nimmt HTTP-Requests entgegen, prüft Berechtigungen (`requirePermission`), validiert Eingaben über Zod 4 (`validate.params`, `validate.query`, `validate.body`), ruft den zuständigen Service auf, mappt das Ergebnis auf ein DTO und sendet eine einheitliche `ApiResponse`.
+- Routen enthalten **keine** Geschäftslogik.
+
+<CodeBlock language="ts" title="backend/backend-template/src/routes/example.routes.ts">
+  {ExampleRoutesSource}
+</CodeBlock>
+
+---
+
+## 4. `Services` (`backend-template/src/services/example.service.ts`)
+
+- **Aufgabe:** Kapselt die gesamte Fachlogik: Filterbau, Duplikatsprüfungen, Transaktionen über mehrere Tabellen (`DataSource`), externe Client-Aufrufe und das Publizieren von RabbitMQ-Events (`MessageBroker`).
+- **Testbarkeit:** Weil alle DAOs über den Konstruktor (`GenericDAO<T>`) injiziert werden, lassen sich Services in Unit-Tests vollständig mit `createMockDAO<T>()` (`@kc-fallum/backend-lib/testing`) ohne laufende Datenbank testen.
+
+<CodeBlock language="ts" title="backend/backend-template/src/services/example.service.ts">
+  {ExampleServiceSource}
+</CodeBlock>

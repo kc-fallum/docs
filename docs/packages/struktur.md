@@ -1,6 +1,6 @@
 ---
 title: Pakete & Ordneraufbau
-description: Architektonische Aufteilung der vier @kc-fallum/*-Pakete, ihre Ordnerstruktur und Querschnitts-Bausteine
+description: Architektonische Aufteilung der fünf @kc-fallum/*-Pakete, ihre Ordnerstruktur und Querschnitts-Bausteine
 sidebar_position: 2
 ---
 
@@ -11,11 +11,13 @@ sidebar_position: 2
 ```mermaid
 flowchart TD
     Shared["@kc-fallum/shared"]
+    Minecraft["@kc-fallum/minecraft"]
     BackendLib["@kc-fallum/backend-lib"]
     FrontendLib["@kc-fallum/frontend-lib"]
     Components["@kc-fallum/components"]
-    Backend["Backend Services"]
+    Backend["Backend Services & Runtime"]
     Frontend["Frontend Anwendungen"]
+    Plugins["Minecraft Java Plugins"]
 
     Shared --> BackendLib
     Shared --> FrontendLib
@@ -23,13 +25,17 @@ flowchart TD
     FrontendLib -.->|"peer (routerContext)"| Components
     Components --> FrontendLib
     BackendLib --> Backend
+    Minecraft --> Backend
+    Minecraft --> Frontend
+    Minecraft -.->|"schemas/* (jsonschema2pojo)"| Plugins
     FrontendLib --> Frontend
     Components --> Frontend
 ```
 
-### Begründung der 4-fach-Aufteilung
+### Begründung der Aufteilung
 
 - **`@kc-fallum/shared`** enthält nur umgebungsunabhängige Verträge (Validierung, Berechtigungen, Meldungen, Socket-Typen, Basis-Clients). Die einzige Runtime-Abhängigkeit ist `@simplewebauthn/types`.
+- **`@kc-fallum/minecraft`** ist die zentrale Single Source of Truth für alle Minecraft-Modelle, JSON-Schemas (`schemas/*`), generierten TypeScript-Typen, DTOs und Broker-Routen (ersetzt das frühere `lib/shared/schema`).
 - **`@kc-fallum/backend-lib`** kapselt serverseitige Infrastruktur (Express-Middlewares, TypeORM, Redis, RabbitMQ), damit keine Node- oder Datenbank-Abhängigkeiten in Browser-Bundles gelangen.
 - **`@kc-fallum/frontend-lib`** bündelt die konkreten API-Clients, TanStack Query, Session-/Offline-State, Benachrichtigungen und die gemeinsame Vite-Konfiguration.
 - **`@kc-fallum/components`** trennt UI-Bausteine und Design-Tokens sauber von der Anwendungslogik und ermöglicht das eigenständige Storybook unter [kc-fallum.github.io/components](https://kc-fallum.github.io/components/).
@@ -133,6 +139,25 @@ src/
 
 ---
 
+## 5. `@kc-fallum/minecraft` (`lib/shared/minecraft-library`)
+
+Exportiert `.` (`./dist/index.js`) sowie `./schemas/*` (`./schemas/*`) für die Java-POJO-Generierung in den Minecraft-Plugins.
+
+```text
+├── schemas/                        # JSON-Schemas (Single Source of Truth für TS & Java)
+├── scripts/generate-ts.mjs         # Generiert src/generated/models.ts aus schemas/
+└── src/
+    ├── config/
+    │   ├── broker.routes.ts        # RabbitMQ-Routen für Runtime & Plugins
+    │   └── system.config.ts        # SYSTEM_CONTAINERS & isSystemContainer()
+    ├── dto/                        # InstanceDTO, RuntimeDTO
+    ├── generated/models.ts         # Generierte TypeScript-Interfaces & Enums
+    ├── schemas/zod.runtime.ts      # Zod-4-Validierungsschemas für Runtime-Requests
+    └── utils/minecraft.utils.ts    # Gemeinsame Minecraft-Hilfsfunktionen
+```
+
+---
+
 ## Weitere Querschnitts-Bausteine im Überblick
 
 | Baustein | Paket | Architektur-Aufgabe |
@@ -143,3 +168,4 @@ src/
 | **`baseViteConfig`** | `@kc-fallum/frontend-lib/vite-config` | Erzwingt `resolve.dedupe` für `lit`, `@lit/context`, `@tanstack/*` und `@kc-fallum/*`, damit Kontext-Tokens und Singletons im Bundle eindeutig bleiben. |
 | **`<page-layout>` & `<table-widget>`** | `@kc-fallum/components` | Standard-Seitenrahmen (Desktop-Header-Actions vs. Mobile-FAB) sowie Light-DOM-Tabelle mit automatischer mobiler `<list-item>`-Darstellung über `MobileSlotRole`. |
 | **`testing`** | `@kc-fallum/backend-lib/testing` | Stellt `createMockDAO<T>()` (typisierte Sinon-Stubs) und `expectThrowsAsync()` für isolierte Backend-Tests bereit. |
+| **`schemas/*` & `models.ts`** | `@kc-fallum/minecraft` | Gemeinsame Minecraft-JSON-Schemas als Single Source of Truth für TypeScript (`json-schema-to-typescript`) und Java (`jsonschema2pojo`). |

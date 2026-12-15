@@ -1,0 +1,67 @@
+---
+title: Aufbau von index & app
+description: Verbindliche Trennung zwischen Prozess-Einstieg (app.ts), Datenbank-Bootstrap (db.ts) und Routen-Index (index.routes.ts) aus backend-template
+sidebar_position: 2
+---
+
+import CodeBlock from '@theme/CodeBlock';
+import AppSource from '../../../../backend/backend-template/src/app.ts?raw';
+import DbSource from '../../../../backend/backend-template/src/db.ts?raw';
+import IndexRoutesSource from '../../../../backend/backend-template/src/routes/index.routes.ts?raw';
+
+# Aufbau von `index` & `app`
+
+Jeder Microservice übernimmt die Struktur aus **`backend/backend-template`** und trennt die HTTP-Konfiguration strikt vom Datenbank-Bootstrap und vom zentralen Routen-Index. Dadurch bleiben Startreihenfolge, Fehlerbehandlung und Authentifizierung in allen Diensten identisch.
+
+---
+
+## 1. Prozess-Einstiegspunkt (`backend-template/src/app.ts`)
+
+Das erste Import-Statement in `src/app.ts` ist immer `import "reflect-metadata";` (erforderlich für TypeORM-Dekoratoren).
+
+### Reihenfolge in `configureApp(app)`
+
+1. Body-Parser mit Größenlimit (`express.json({ limit: "16kb" })`, `express.urlencoded({ extended: true, limit: "16kb" })`)
+2. `cookieParser()`
+3. Swagger-UI unter `/api-docs` (`swagger-output.json`)
+4. Standardisierter Health-Check unter `GET /health` (`status`, `service`, `version`, `timestamp`, `uptime`)
+5. Zentraler Routen-Index: `app.use("/", routes)`
+6. Zentraler `errorHandler` aus `@kc-fallum/backend-lib` als allerletzte Middleware
+
+### Start-Sequenz in `start()`
+
+1. `await startDB(app)`
+2. `configureApp(app)`
+3. `startHttpServer(app, port, configureSocket?)`
+
+<CodeBlock language="ts" title="backend/backend-template/src/app.ts">
+  {AppSource}
+</CodeBlock>
+
+---
+
+## 2. Datenbank-, Service- & Broker-Bootstrap (`backend-template/src/db.ts`)
+
+`startDB(app)` kapselt die vollständige Initialisierung:
+
+1. Verbindet PostgreSQL über `initializeDatabase(app, entities, dbConfig)` (`synchronize` ist außerhalb von `production` aktiviert).
+2. Registriert je Entity ein `TypeOrmGenericDAO` unter `app.locals`.
+3. Instanziiert alle Services mit ihren benötigten DAOs und Sub-Services und exportiert sie.
+4. Verbindet den `MessageBroker` samt RabbitMQ-Consumern über `initConsumer()`.
+
+<CodeBlock language="ts" title="backend/backend-template/src/db.ts">
+  {DbSource}
+</CodeBlock>
+
+---
+
+## 3. Zentraler Routen-Index (`backend-template/src/routes/index.routes.ts`)
+
+`index.routes.ts` bündelt alle Domänen-Router und steuert die globale Authentifizierungs-Schranke zentral:
+
+- **Gemischt / teilweise öffentlich:** Router steuern `authenticate` pro Einzelroute selbst.
+- **Geschützte Domänen:** Werden pauschal mit `authenticate` eingebunden, sodass die Teil-Router direkt mit `requirePermission(...)` und `validate.*` beginnen können.
+
+<CodeBlock language="ts" title="backend/backend-template/src/routes/index.routes.ts">
+  {IndexRoutesSource}
+</CodeBlock>

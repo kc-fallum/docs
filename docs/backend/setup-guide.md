@@ -6,7 +6,7 @@ sidebar_position: 2
 
 # Setup-Guide für neue Backend-Services
 
-`backend/backend-template` ist eine Kopie des Aufbaus von `backend-setting` und `backend-transaction`. Es nutzt `@kc-fallum/backend-lib` und `@kc-fallum/shared` wie die bestehenden Services und folgt den Regeln aus [Schichtenmodell](./regeln/schichtenmodell.md), [Aufbau von index & app](./regeln/index-und-app.md) und [Route- & Service-Klassen](./regeln/route-und-service.md).
+`backend/backend-template` ist die verbindliche Referenz für alle Backend-Services. Es nutzt `@kc-fallum/backend-lib` und `@kc-fallum/shared` wie die bestehenden Services und folgt den Regeln aus [Schichtenmodell](./regeln/schichtenmodell.mdx), [Aufbau von index & app](./regeln/index-und-app.mdx) und [Route- & Service-Klassen](./regeln/route-und-service.mdx).
 
 ---
 
