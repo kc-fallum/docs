@@ -1,1 +1,0 @@
-packageSearchIndex = [{"l":"All Packages","u":"allpackages-index.html"},{"l":"de.kcfallum.library.client"},{"l":"de.kcfallum.library.event"},{"l":"de.kcfallum.library.model"},{"l":"de.kcfallum.library.rabbitmq"}];updateSearchResults();
