@@ -22,14 +22,6 @@ jobs:
           fetch-depth: 0
           token: ${{ secrets.DOCS_CHECKOUT_TOKEN }}
 
-      - name: Checkout Minecraft Plugins Workspace
-        uses: actions/checkout@v4
-        with:
-          repository: kc-fallum/plugins
-          path: game/plugins
-          submodules: recursive
-          token: ${{ secrets.DOCS_CHECKOUT_TOKEN }} # Wird benötigt, falls die Plugins privat sind
-
       - name: Checkout docs repository explicitly
         uses: actions/checkout@v4
         with:
@@ -40,33 +32,9 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Setup Java (for JavaDoc)
-        uses: actions/setup-java@v4
-        with:
-          distribution: 'temurin'
-          java-version: '21'
-
       - name: Install dependencies
         working-directory: ./docs
         run: npm ci
-
-      - name: Build JavaDocs
-        working-directory: ./game/plugins/bridge
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          chmod +x gradlew
-          sed -i 's/\r$//' gradlew
-          ./gradlew :kcfallum-api:javadoc
-          ./gradlew :kcfallum-bridge:javadoc || true
-          ./gradlew :kcfallum-lobby:javadoc || true
-
-      - name: Copy JavaDocs to Docusaurus Static Folder
-        run: |
-          mkdir -p docs/static/javadoc/kcfallum-api docs/static/javadoc/kcfallum-bridge docs/static/javadoc/kcfallum-lobby
-          cp -r game/plugins/bridge/kcfallum-api/build/docs/javadoc/* docs/static/javadoc/kcfallum-api/ || true
-          cp -r game/plugins/bridge/kcfallum-bridge/build/docs/javadoc/* docs/static/javadoc/kcfallum-bridge/ || true
-          cp -r game/plugins/bridge/kcfallum-lobby/build/docs/javadoc/* docs/static/javadoc/kcfallum-lobby/ || true
 
       - name: Build Docusaurus (with TypeDoc)
         working-directory: ./docs
